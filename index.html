@@ -346,6 +346,62 @@
       font-size: 13px;
       cursor: pointer;
     }
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-top: 8px;
+    }
+    .guide-step {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .guide-step .step-num {
+      display: inline-block;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .guide-step h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+    }
+    .guide-step p, .guide-list li {
+      margin: 0;
+      font-size: 13px;
+      color: #334155;
+      line-height: 1.65;
+    }
+    .guide-list {
+      margin: 6px 0 0;
+      padding-left: 20px;
+    }
+    .guide-list li { margin-bottom: 6px; }
+    .faq-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      background: var(--surface-alt);
+    }
+    .faq-item strong {
+      display: block;
+      font-size: 13.5px;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .faq-item p {
+      margin: 0;
+      font-size: 13px;
+      color: #334155;
+      line-height: 1.6;
+    }
   </style>
 </head>
 <body>
@@ -361,6 +417,7 @@
       <button class="tab-btn active" data-tab="validator">1. 匯入檔檢誤中心 (XLS / XML)</button>
       <button class="tab-btn" data-tab="converter">2. 報表轉 SBA Excel / XML 工作站</button>
       <button class="tab-btn" data-tab="dictionary">3. 標準科目與基金編號查詢</button>
+      <button class="tab-btn" data-tab="guide">4. 使用說明</button>
     </div>
   </header>
 
@@ -498,6 +555,101 @@
             <tbody id="dictTableBody"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: USER GUIDE -->
+    <section id="tab-guide" class="tab-panel">
+      <div class="card">
+        <h2>快速上手：3 步驟完成會計月報轉檔與檢誤</h2>
+        <div class="guide-grid">
+          <div class="guide-step">
+            <span class="step-num">步驟 1</span>
+            <h3>確認共通表頭與基金代碼</h3>
+            <p>切換至「<strong>2. 報表轉 SBA Excel / XML 工作站</strong>」。上傳國興資訊報表後，系統會自動從表頭偵測<strong>民國年度、月份與基金名稱</strong>（例如「考選業務基金」自動帶入 <code>170001</code>）；亦可直接於「基金代碼」欄位搜尋快選 238 筆現行有效中央基金。</p>
+          </div>
+          <div class="guide-step">
+            <span class="step-num">步驟 2</span>
+            <h3>批次上傳來源報表並核對科目</h3>
+            <p>將國興資訊匯出之 <code>.xls</code>（收支餘絀表、平衡表、用途別明細表、購建固定資產執行情形明細表）一次拖曳上傳。系統會自動依縮排層級辨識父子科目、補齊收支表 <code>4</code>／<code>5</code> 總計並彙總跨成本中心用途別科目；若有未配對科目（紅框）可直接於表格補碼並自動記憶。</p>
+          </div>
+          <div class="guide-step">
+            <span class="step-num">步驟 3</span>
+            <h3>匯出 SBA Excel / XML 並驗證</h3>
+            <p>可各別或整批下載 <strong>SBA 電子化範本 Excel (<code>.xls</code>)</strong>、<strong>SBA 單表匯入 XML</strong> 或 <strong>API 批次 XML</strong>。建議先點擊「<strong>送回檢誤中心驗證 (XML + XLS)</strong>」，確認全部為 0 錯誤後再上傳至主計總處 SBA 系統。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>各頁籤功能總覽</h2>
+        <div class="table-wrap" style="max-height:none">
+          <table>
+            <thead>
+              <tr><th style="width:210px">頁籤名稱</th><th>適用情境與核心功能</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. 匯入檔檢誤中心</strong></td>
+                <td>
+                  <ul class="guide-list">
+                    <li>支援檢核 <strong>8 種作業基金電子化 <code>.xls/.xlsx</code> 範本</strong>（<code>MPALS</code>、<code>MBALANCE</code>、<code>MASSETS</code>、<code>FNMWFBEFFECT</code>、<code>FNMWFEFFECT</code>、<code>FNMWFEFFECT2</code>、<code>FNMWFUSEE</code>、<code>FNMWFDEBT</code>）。</li>
+                    <li>同時支援檢核 <strong>SBA 單表匯入 XML</strong>（含 <code>&lt;DEFINE&gt;</code>）與 <strong>API 批次介接 XML</strong>（<code>API.docx</code>）。</li>
+                    <li>點擊錯誤座標（如 <code>D1</code>、<code>B14</code>）可直接跳轉高亮並以 <code>␣</code>（半形空白）、<code>〿</code>（全形空白）、<code>↵</code>（換行）標示隱藏字元。</li>
+                    <li>自動比對 115 年 7 月基金編號表，若誤填已劃刪除線之裁撤／合併／改隸舊代碼將跳出警告提示。</li>
+                  </ul>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>2. 報表轉 SBA Excel / XML 工作站</strong></td>
+                <td>
+                  <ul class="guide-list">
+                    <li>支援國興資訊列印用報表（收支餘絀表、平衡表、用途別明細表、購建固定資產執行情形明細表）及既有電子化 <code>.xls</code>。</li>
+                    <li>匯出之 SBA <code>.xls</code> 嚴格遵守全儲存格純文字（<code>TEXT</code>）、固定小數 2 位、結尾 <code>ROWEND</code>、零合併儲存格規格。</li>
+                    <li>線上修改之自訂科目對照會自動儲存於瀏覽器 <code>localStorage</code>，並提供 JSON 匯出／匯入供跨電腦備份還原。</li>
+                  </ul>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>3. 標準科目與基金編號查詢</strong></td>
+                <td>
+                  <ul class="guide-list">
+                    <li>完整收錄作業基金標準科目簡表（收支 <code>MPALS</code>、平衡 <code>MBALANCE</code>、用途別 <code>FNMWFUSEE</code>）與 <strong>115 年 7 月中央政府非營業特種基金編號表</strong>（238 筆現行有效，已剔除 53 筆刪除線項目）。</li>
+                    <li>支援代碼、名稱與主管機關關鍵字即時搜尋、一鍵複製代碼、一鍵套用基金代碼至轉換工作站，以及 JSON 匯出。</li>
+                  </ul>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>常見問題與 SBA 匯入注意事項 (FAQ)</h2>
+        <div class="faq-item">
+          <strong>Q1：平衡表 D1 為什麼規定是「平衡月表」而不是「平衡月報」？</strong>
+          <p>主計總處作業基金官方電子化範本（<code>2.平衡月報(電子化).xls</code> 與 <code>2.平衡月表.xml</code>）的資料別固定為「<strong>平衡月表</strong>」，若填成「平衡月報」將導致系統匯入失敗。本工具轉換時會自動套用正確字串，檢誤中心亦會特別標註提醒。</p>
+        </div>
+        <div class="faq-item">
+          <strong>Q2：SBA 單表匯入 XML 與 API 批次介接 XML 有什麼差別？</strong>
+          <p><strong>SBA 單表匯入 XML</strong> 包含 <code>&lt;DEFINE&gt;</code>（區分碼、資料別）與 <code>&lt;COMMON&gt;</code>（年度、月份、基金），每張報表各為獨立檔案，對應主計總處 SBA 系統網頁單表匯入功能；<strong>API 批次介接 XML</strong> 依 <code>API.docx</code> 規範，於 <code>&lt;COMMON&gt;</code> 填入政府別、行政區域別、基金種類與 7 碼民國年月日，可一次合併多張報表透過 Web Service 上傳。</p>
+        </div>
+        <div class="faq-item">
+          <strong>Q3：購建固定資產 (MASSETS) 的「計畫類型」與「計畫種類」該如何確認？</strong>
+          <p>系統預設將「一般建築及設備計畫」設為計畫類型 <code>1</code>、計畫種類 <code>2</code>（一次性項目；若屬分年性項目請於表格直接改為 <code>1</code>）。若屬專案計畫（計畫類型 <code>0</code>），請依規範補填 3 碼計畫年度與 2 碼計畫編號，計畫種類填 <code>1</code>（繼續計畫）或 <code>2</code>（新興計畫）。</p>
+        </div>
+        <div class="faq-item">
+          <strong>Q4：為什麼不能用 Excel 直接存檔修改，而建議用本工具轉出？</strong>
+          <p>使用 Excel 手動編輯容易將 <code>07</code> 月份變成數字 <code>7</code>、吞掉小數點後的 <code>.00</code>、或意外加入千分位逗號與前後空白。本工具產出的 <code>.xls</code> 所有儲存格皆強制寫入為純文字型態（<code>TEXT</code>）並自動補齊 <code>ROWEND</code> 結尾標記，可直接通過檢誤並匯入系統。</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>資安隱私與離線內網使用方式</h2>
+        <ul class="guide-list">
+          <li><strong>100% 本機運算</strong>：本工具為純前端單頁應用程式，所有上傳的報表檔案與金額均僅於您的瀏覽器記憶體中處理，<strong>絕不會上傳至任何伺服器或雲端</strong>。</li>
+          <li><strong>無網路環境（機關內網）離線使用</strong>：本頁僅透過 CDN 載入 <code>SheetJS (xlsx.full.min.js)</code>。若需於完全斷網之內網電腦使用，只需將 <code>index.html</code> 與下載後的 <code>xlsx.full.min.js</code> 放於同一資料夾，並將 <code>index.html</code> 第 7 行改為 <code>&lt;script src="./xlsx.full.min.js"&gt;&lt;/script&gt;</code>，即可直接雙擊開啟離線執行。</li>
+        </ul>
       </div>
     </section>
   </main>
