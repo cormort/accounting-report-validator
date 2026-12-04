@@ -1,0 +1,2045 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>會計月報電子化檢誤與 XML 轉換工作站</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #dde3ec;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --ok: #15803d;
+      --ok-soft: #f0fdf4;
+      --radius: 10px;
+      --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #fff;
+      padding: 18px 24px 0;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+    .header-top {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 14px;
+    }
+    .header-title h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.5px;
+    }
+    .header-title p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .privacy-badge {
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.25);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: #e2e8f0;
+    }
+    .tabs {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: rgba(255,255,255,0.1);
+      color: #e2e8f0;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px 8px 0 0;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: 0.15s;
+    }
+    .tab-btn:hover { background: rgba(255,255,255,0.2); }
+    .tab-btn.active {
+      background: var(--bg);
+      color: var(--primary);
+    }
+    main {
+      max-width: 1380px;
+      margin: 20px auto 40px;
+      padding: 0 20px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .dropzone {
+      border: 2px dashed #94a3b8;
+      border-radius: var(--radius);
+      background: var(--surface-alt);
+      padding: 28px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .dropzone strong { display: block; font-size: 15px; margin-bottom: 6px; }
+    .dropzone span { font-size: 13px; color: var(--muted); }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-warn {
+      background: var(--warn);
+      border-color: var(--warn);
+      color: #fff;
+    }
+    .btn-sm { padding: 4px 10px; font-size: 12px; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+    .stat-box .label { font-size: 12px; color: var(--muted); }
+    .stat-box .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .stat-box.err .val { color: var(--danger); }
+    .stat-box.warn .val { color: var(--warn); }
+    .stat-box.ok .val { color: var(--ok); }
+    .split-layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .split-layout { grid-template-columns: 1fr; }
+    }
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 680px;
+      overflow-y: auto;
+    }
+    .file-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      cursor: pointer;
+      background: #fff;
+      transition: 0.15s;
+    }
+    .file-item:hover { border-color: #94a3b8; }
+    .file-item.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .file-name {
+      font-weight: 700;
+      font-size: 13px;
+      word-break: break-all;
+      margin-bottom: 4px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-err { background: var(--danger-soft); color: var(--danger); border: 1px solid #fecaca; }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid #fde68a; }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #bbf7d0; }
+    .badge-info { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .print-banner {
+      background: #fff7ed;
+      border: 1px solid #fdba74;
+      border-left: 5px solid #ea580c;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 7px 9px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .table-wrap {
+      max-height: 360px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .coord-link {
+      color: var(--primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .cell-err { background: #fee2e2 !important; color: #991b1b; }
+    .cell-warn { background: #fef3c7 !important; color: #92400e; }
+    .cell-flash {
+      outline: 3px solid #2563eb !important;
+      animation: pulse 1.2s ease-out;
+    }
+    @keyframes pulse {
+      0% { background-color: #93c5fd; }
+      100% { background-color: transparent; }
+    }
+    .ws-symbol {
+      color: #dc2626;
+      background: #fee2e2;
+      padding: 0 2px;
+      border-radius: 2px;
+      font-weight: 700;
+    }
+    .xml-preview {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      max-height: 400px;
+      overflow: auto;
+      white-space: pre;
+      line-height: 1.45;
+    }
+    .xml-line { display: block; padding: 0 6px; }
+    .xml-line.err-line { background: rgba(220, 38, 38, 0.35); }
+    .xml-line-no {
+      display: inline-block;
+      width: 42px;
+      color: #64748b;
+      user-select: none;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .form-group input, .form-group select {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .code-input {
+      width: 110px;
+      padding: 4px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 13px;
+    }
+    .code-input.unmapped {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .pill-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="header-title">
+        <h1>會計月報電子化檢誤與 XML 轉換工作站</h1>
+        <p>支援 8 種作業基金電子化範本 (.xls/.xlsx)、&lt;NBA_ROOT&gt; XML（單表匯入／API 批次）檢誤，以及國興／列印報表轉 SBA Excel &amp; XML</p>
+      </div>
+      <div class="privacy-badge">100% 瀏覽器本機運算・檔案絕不傳送至外部伺服器</div>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="validator">1. 匯入檔檢誤中心 (XLS / XML)</button>
+      <button class="tab-btn" data-tab="converter">2. 報表轉 SBA Excel / XML 工作站</button>
+      <button class="tab-btn" data-tab="dictionary">3. 作業基金標準科目簡表查詢</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: VALIDATOR -->
+    <section id="tab-validator" class="tab-panel active">
+      <div class="card">
+        <div id="valDropzone" class="dropzone">
+          <strong>拖曳或點擊上傳待檢誤檔案（可多檔批次上傳）</strong>
+          <span>支援 .xls、.xlsx（8 種電子化月報範本或列印用報表）與 .xml（&lt;NBA_ROOT&gt; API 介接檔）</span>
+          <input type="file" id="valFileInput" multiple accept=".xls,.xlsx,.xml" style="display:none" />
+        </div>
+        <div class="controls-row">
+          <label class="pill-switch"><input type="checkbox" id="optStrictText" checked /> 檢查儲存格純文字型態 (TEXT)</label>
+          <label class="pill-switch"><input type="checkbox" id="optCheckDict" checked /> 比對官方標準科目簡表</label>
+          <label class="pill-switch"><input type="checkbox" id="optStrictDecimals" checked /> 檢查小數位數 (2位/5位)</label>
+          <button class="btn" id="btnExportCsv">匯出檢誤報告 (CSV)</button>
+          <button class="btn" id="btnClearVal">清除全部</button>
+        </div>
+      </div>
+
+      <div class="summary-grid" id="valSummary" style="display:none">
+        <div class="stat-box"><div class="label">已檢核檔案數</div><div class="val" id="sumFiles">0</div></div>
+        <div class="stat-box ok"><div class="label">通過 (0 錯誤)</div><div class="val" id="sumPass">0</div></div>
+        <div class="stat-box err"><div class="label">錯誤總數 (無法匯入)</div><div class="val" id="sumErr">0</div></div>
+        <div class="stat-box warn"><div class="label">警告總數 (建議確認)</div><div class="val" id="sumWarn">0</div></div>
+      </div>
+
+      <div class="split-layout" id="valWorkspace" style="display:none">
+        <div class="card" style="padding:12px">
+          <h2 style="font-size:14px;margin-bottom:8px">檔案清單</h2>
+          <div class="file-list" id="valFileList"></div>
+        </div>
+        <div>
+          <div class="card" id="valDetailCard"></div>
+          <div class="card" id="valPreviewCard"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CONVERTER -->
+    <section id="tab-converter" class="tab-panel">
+      <div class="card">
+        <h2>步驟 1：設定 &lt;COMMON&gt; 共通表頭資料</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>政府別</label>
+            <select id="cfgGov">
+              <option value="0" selected>0 - 中央</option>
+              <option value="1">1 - 縣市</option>
+              <option value="2">2 - 鄉鎮市</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>行政區域別 (8碼)</label>
+            <input type="text" id="cfgArea" value="00000000" maxlength="8" />
+          </div>
+          <div class="form-group">
+            <label>基金種類</label>
+            <select id="cfgKind">
+              <option value="W" selected>W - 作業基金</option>
+              <option value="P">P - 營業基金</option>
+              <option value="G">G - 政事基金</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>區分碼</label>
+            <input type="text" id="cfgDiv" value="A" maxlength="1" />
+          </div>
+          <div class="form-group">
+            <label>民國年度 (YYY)</label>
+            <input type="text" id="cfgYear" value="115" maxlength="3" />
+          </div>
+          <div class="form-group">
+            <label>月份 (MM)</label>
+            <input type="text" id="cfgMonth" value="11" maxlength="2" />
+          </div>
+          <div class="form-group">
+            <label>基金代碼 (不足10碼不補0)</label>
+            <input type="text" id="cfgFund" value="3121002002" maxlength="20" />
+          </div>
+        </div>
+        <div id="convDropzone" class="dropzone">
+          <strong>拖曳或點擊上傳來源報表（支援單表、多表或整本彙整月報）</strong>
+          <span>支援列印用報表（收支餘絀表、平衡表、用途別明細表、購建固定資產執行情形明細表）及電子化 .xls 範本檔</span>
+          <input type="file" id="convFileInput" multiple accept=".xls,.xlsx" style="display:none" />
+        </div>
+        <div class="controls-row">
+          <label class="pill-switch" style="font-weight:600">XML 輸出格式：
+            <select id="cfgXmlMode" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+              <option value="sba" selected>SBA 系統單表匯入 XML（含 &lt;DEFINE&gt;）</option>
+              <option value="api">主計總處 API 批次介接 XML（API.docx）</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" id="btnGenXml">產生標準 XML</button>
+          <button class="btn" id="btnDownloadXml" disabled>下載 XML 檔案</button>
+          <button class="btn btn-primary" id="btnDownloadXls" disabled style="background:#0f766e;border-color:#0f766e">下載 SBA 電子化 Excel (.xls)</button>
+          <button class="btn btn-warn" id="btnSendXmlToVal" disabled>送回檢誤中心驗證 (XML + XLS)</button>
+          <button class="btn" id="btnExportMap">匯出自訂科目對照 (JSON)</button>
+          <label class="btn" style="margin:0">匯入對照表 (JSON)<input type="file" id="importMapInput" accept=".json" style="display:none" /></label>
+          <button class="btn" id="btnClearConv">清空轉換佇列</button>
+        </div>
+      </div>
+
+      <div class="card" id="convQueueCard" style="display:none">
+        <h2>步驟 2：科目代碼對照與補碼確認 <span class="muted" id="convStats"></span></h2>
+        <div id="convTablesContainer"></div>
+      </div>
+
+      <div class="card" id="convXmlCard" style="display:none">
+        <h2>步驟 3：產出之 &lt;NBA_ROOT&gt; XML 預覽</h2>
+        <div class="xml-preview" id="convXmlPreview"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DICTIONARY -->
+    <section id="tab-dictionary" class="tab-panel">
+      <div class="card">
+        <h2>作業基金採企業會計準則標準科目簡表</h2>
+        <div class="controls-row" style="margin-top:0;margin-bottom:12px">
+          <select id="dictType" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px">
+            <option value="MPALS">收支餘絀表科目簡表 (MPALS)</option>
+            <option value="MBALANCE">平衡表科目簡表 (MBALANCE)</option>
+            <option value="FNMWFUSEE">用途別科目簡表 (FNMWFUSEE)</option>
+          </select>
+          <input type="text" id="dictSearch" placeholder="輸入代碼或中文科目名稱搜尋..." style="flex:1;min-width:220px;padding:7px 10px;border:1px solid var(--border);border-radius:6px" />
+          <button class="btn" id="btnExportDictJson">匯出目前簡表 (JSON)</button>
+        </div>
+        <div class="table-wrap" style="max-height:560px">
+          <table>
+            <thead><tr><th style="width:140px">科目代碼</th><th>標準科目名稱</th><th style="width:100px">層級</th><th style="width:90px">操作</th></tr></thead>
+            <tbody id="dictTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ===== 1. OFFICIAL SUBJECT DICTIONARIES =====
+    const DICT = {
+      MPALS: {"4": "收入", "41": "業務收入", "4101": "勞務收入", "410101": "加工收入", "410102": "服務收入", "410103": "演藝收入", "410104": "年費收入", "410105": "講習(演)收入", "410106": "營建收入", "410107": "修造收入", "410108": "輸儲收入", "410109": "通行費收入", "410110": "管理收入", "410111": "報名費收入", "410112": "客運收入", "410198": "其他勞務收入", "4102": "銷貨收入", "410201": "印刷出版品銷貨收入", "410202": "印刷出版品銷貨退回及折讓", "410203": "製成品銷貨收入", "410204": "製成品銷貨退回及折讓", "410205": "營建及加工品銷貨收入", "410206": "營建及加工品銷貨退回及折讓", "410207": "農產品銷貨收入", "410208": "農產品銷貨退回及折讓", "410209": "給水銷貨收入", "410210": "給水銷貨折讓", "410211": "售電收入", "410212": "售電折讓", "410213": "土石銷貨收入", "410214": "土石銷貨退回及折讓", "410298": "其他銷貨收入", "410299": "其他銷貨退回及折讓", "4103": "教學收入", "410301": "學雜費收入", "410302": "學雜費減免", "410303": "建教合作收入", "410304": "推廣教育收入", "4104": "租金及權利金收入", "410401": "投資性不動產收入", "410402": "土地租金收入", "410403": "廠房租金收入", "410404": "客貨機租金收入", "410405": "住宅租金收入", "410406": "其他建築物租金收入", "410407": "權利金收入", "410408": "回饋金收入", "410409": "平穩專戶收入", "410498": "其他租金收入", "4105": "投融資業務收入", "410501": "投資業務收入", "410502": "融資業務收入", "410503": "兌換賸餘", "410504": "政策性開發不動產收入", "410505": "手續費收入", "410506": "存款利息收入", "410598": "其他投融資業務收入", "4106": "醫療收入", "410601": "門診醫療收入", "410602": "住院醫療收入", "410603": "衛生保健收入", "410697": "其他醫療收入", "410698": "醫療折讓", "410699": "醫療優待免費", "4107": "徵收及依法分配收入", "410701": "徵收就業代金收入", "410702": "保育與回饋收入", "410703": "溫泉取用費提撥收入", "410704": "耗水費收入", "410705": "都市計畫變更回饋代金收入", "410706": "停車空間代金收入", "410707": "房地合一稅分配收入", "410708": "菸品健康福利捐分配收入", "410709": "公益彩券盈餘分配收入", "410798": "其他徵收及依法分配收入", "4108": "保險收入", "410801": "保費收入", "410802": "收回責任準備", "410803": "收回安全準備", "4109": "規費收入", "410901": "行政規費收入", "410902": "司法規費收入", "410903": "使用規費收入", "4198": "其他業務收入", "419801": "學校教學研究補助收入", "419802": "臨床教學研究補助收入", "419803": "考選業務補助收入", "419804": "社教機構發展補助收入", "419805": "文化機構發展補助收入", "419810": "其他補助收入", "419811": "汽燃費收入", "419812": "休閒服務收入", "419814": "處分投資性不動產賸餘", "419815": "當期原始認列農產品之賸餘", "419898": "雜項業務收入", "42": "業務外收入", "4201": "財務收入", "420101": "利息收入", "420102": "投資賸餘", "420103": "兌換賸餘", "4202": "其他業務外收入", "420201": "財產交易賸餘", "420202": "投資性不動產收入", "420203": "租賃收入", "420204": "資產使用及權利金收入", "420205": "受託經營賸餘", "420206": "資產高估整理", "420207": "違規罰款收入", "420208": "廣告收入", "420209": "代理收入", "420210": "受贈收入", "420211": "賠(補)償收入", "420212": "收回呆帳", "420213": "機場公司盈餘分配收入", "420214": "當期原始認列農產品之賸餘", "420298": "雜項收入", "5": "成本與費用", "51": "業務成本與費用", "5101": "勞務成本", "510101": "加工成本", "510102": "服務成本", "510103": "演藝成本", "510105": "講習(演)成本", "510106": "營建成本", "510107": "修造成本", "510108": "輸儲成本", "510109": "維護成本", "510110": "管理成本", "510111": "試務成本", "510112": "客運成本", "510198": "其他勞務成本", "5102": "銷貨成本", "510201": "印刷出版品銷貨成本", "510203": "製成品銷貨成本", "510205": "營建及加工品銷貨成本", "510207": "農產品銷貨成本", "510209": "給水銷貨成本", "510211": "售電成本", "510213": "土石銷貨成本", "510297": "少(多)分配製造費用", "510298": "其他銷貨成本", "5103": "教學成本", "510301": "教學研究及訓輔成本", "510303": "建教合作成本", "510304": "推廣教育成本", "5104": "出租資產成本", "510401": "投資性不動產成本", "510402": "出租土地成本", "510403": "出租廠房成本", "510404": "出租客貨機成本", "510405": "出租住宅成本", "510406": "出租其他建築物成本", "510498": "其他出租成本", "5105": "投融資業務成本", "510501": "投資業務成本", "510502": "融資業務成本", "510503": "兌換短絀", "510504": "政策性開發不動產成本", "510505": "手續費成本", "510598": "其他投融資業務成本", "5106": "醫療成本", "510601": "門診醫療成本", "510602": "住院醫療成本", "510603": "衛生保健成本", "510697": "其他醫療成本", "5108": "保險成本", "510801": "保險給付", "510802": "提存責任準備", "510803": "提存安全準備", "510804": "呆帳", "510898": "提存其他準備", "5130": "其他業務成本", "513001": "學生公費及獎勵金", "513002": "休閒服務成本", "513003": "科技研究發展成本", "513004": "處分投資性不動產短絀", "513005": "當期原始認列農產品之短絀", "513098": "雜項業務成本", "5140": "業務費用", "514002": "業務費用", "514003": "耗水費費用", "5150": "管理及總務費用", "515001": "管理費用及總務費用", "5160": "研究發展及訓練費用", "516001": "研究發展費用", "516002": "訓練費用", "5198": "其他業務費用", "519898": "雜項業務費用", "52": "業務外費用", "5201": "財務費用", "520101": "利息費用", "520102": "投資短絀", "520103": "兌換短絀", "5202": "其他業務外費用", "520201": "財產交易短絀", "520202": "投資性不動產費用", "520205": "受託經營短絀", "520206": "資產低估整理", "520207": "違約及處理費用", "520208": "舊有房(眷、營)舍處理費", "520209": "監所其他業務費", "520214": "當期原始認列農產品之短絀", "520298": "雜項費用", "61": "業務賸餘(短絀)", "62": "業務外賸餘(短絀)", "63": "本期賸餘(短絀)", "71": "本期其他綜合餘絀", "7101": "不重分類至餘絀之項目", "710103": "未實現重估增值-不重分類至餘絀之項目", "710104": "採權益法認列之其他綜合餘絀份額-不重分類至餘絀之項目", "710105": "透過其他綜合餘絀按公允價值衡量之權益工具投資未實現評價餘絀", "7102": "後續可能重分類至餘絀之項目", "710201": "現金流量避險中屬有效避險部分之避險工具餘絀", "710202": "採權益法認列之其他綜合餘絀份額-可能重分類至餘絀之項目", "710203": "透過其他綜合餘絀按公允價值衡量之債務工具投資未實現評價餘絀", "710204": "未實現重估增值-可能重分類至餘絀之項目"},
+      MBALANCE: {"1": "資產", "11": "流動資產", "1101": "現金", "110101": "庫存現金", "110102": "銀行存款", "110103": "零用及週轉金", "110104": "匯撥中現金", "1102": "流動金融資產", "110201": "透過餘絀按公允價值衡量之金融資產-流動", "110202": "透過餘絀按公允價值衡量之金融資產評價調整-流動", "110208": "避險之金融資產-流動", "110209": "避險之金融資產評價調整-流動", "110210": "以成本衡量之金融資產-流動", "110211": "累計減損-以成本衡量之金融資產-流動", "110214": "透過其他綜合餘絀按公允價值衡量之金融資產-流動", "110215": "透過其他綜合餘絀按公允價值衡量之金融資產評價調整-流動", "110216": "按攤銷後成本衡量之金融資產-流動", "110217": "累計減損-按攤銷後成本衡量之金融資產-流動", "110298": "其他金融資產-流動", "110299": "其他金融資產評價調整-流動", "1103": "應收款項", "110301": "應收票據", "110302": "備抵呆帳-應收票據", "110303": "應收帳款", "110304": "備抵呆帳-應收帳款", "110305": "應收醫療帳款", "110306": "備抵醫療折讓", "110307": "備抵呆帳-應收醫療帳款", "110308": "應收分期帳款", "110309": "備抵呆帳-應收分期帳款", "110310": "未實現利息收入", "110311": "應收工程款", "110312": "應收退稅款", "110313": "應收收益", "110314": "應收利息", "110315": "應收股利", "110316": "託辦往來", "110317": "應收保費", "110318": "備抵呆帳-應收保費", "110398": "其他應收款", "110399": "備抵呆帳-其他各項應收款", "1104": "存貨", "110401": "在途材料", "110402": "原料", "110403": "物料", "110404": "醫療用品", "110405": "商品存貨", "110406": "在製品", "110407": "製成品", "110408": "在建工程", "110409": "預收在建工程款", "110410": "營建及加工品", "110411": "農產品", "110412": "寄銷品", "110498": "其他存貨", "110499": "備抵存貨跌價短絀", "1105": "消耗性生物資產-流動", "110501": "消耗性生物資產-流動", "1106": "生產性生物資產-流動", "110601": "生產性生物資產-流動", "1107": "預付款項", "110701": "預付貨款", "110702": "預付在建工程款", "110703": "用品盤存", "110704": "預付費用", "110705": "預付利息", "110706": "進項稅額", "110707": "留抵稅額", "110708": "預付稅款", "110709": "預付繳庫數", "110798": "其他預付款", "1108": "短期貸墊款", "110801": "短期墊款", "110802": "短期貸款", "110803": "備抵呆帳-短期貸款", "110804": "應收到期長期貸款", "12": "投資、長期應收款、貸墊款及準備金", "1201": "採權益法之投資", "120101": "採權益法之投資成本", "120102": "採權益法之投資權益調整", "120103": "累計減損-採權益法之投資", "1202": "非流動金融資產", "120201": "透過餘絀按公允價值衡量之金融資產-非流動", "120202": "透過餘絀按公允價值衡量之金融資產評價調整-非流動", "120208": "避險之金融資產-非流動", "120209": "避險之金融資產評價調整-非流動", "120210": "以成本衡量之金融資產-非流動", "120211": "累計減損-以成本衡量之金融資產-非流動", "120214": "透過其他綜合餘絀按公允價值衡量之金融資產-非流動", "120215": "透過其他綜合餘絀按公允價值衡量之金融資產評價調整-非流動", "120216": "按攤銷後成本衡量之金融資產-非流動", "120217": "累計減損-按攤銷後成本衡量之金融資產-非流動", "120298": "其他金融資產-非流動", "120299": "其他金融資產評價調整-非流動", "1203": "其他長期投資", "120301": "長期信託投資", "120302": "政策性開發不動產", "120303": "備抵政策性開發不動產短絀", "120398": "什項長期投資", "120399": "什項長期投資評價調整", "1204": "長期應收款", "120401": "長期應收票據", "120402": "備抵呆帳-長期應收票據", "120403": "長期應收款", "120404": "備抵呆帳-長期應收款", "1205": "長期貸款", "120501": "應收分期房屋貸款", "120502": "備抵呆帳-應收分期房屋貸款", "120598": "其他長期貸款", "120599": "備抵呆帳-其他長期貸款", "1206": "長期墊款", "120601": "長期墊款", "120602": "備抵呆帳-長期墊款", "120698": "其他長期墊款", "120699": "備抵呆帳-其他長期墊款", "1207": "準備金", "120701": "退休及離職準備金", "120702": "改良及擴充準備金", "120703": "改善生活設施準備金", "120798": "其他準備金", "13": "不動產、廠房及設備", "1301": "土地", "130101": "土地", "1302": "土地改良物", "130201": "土地改良物", "130203": "累計折舊-土地改良物", "1303": "房屋及建築", "130301": "房屋及建築", "130303": "累計折舊-房屋及建築", "1304": "機械及設備", "130401": "機械及設備", "130403": "累計折舊-機械及設備", "1305": "交通及運輸設備", "130501": "交通及運輸設備", "130503": "累計折舊-交通及運輸設備", "1306": "什項設備", "130601": "什項設備", "130603": "累計折舊-什項設備", "1307": "租賃資產", "130701": "租賃資產", "130702": "累計折舊-租賃資產", "1308": "租賃權益改良", "130801": "租賃權益改良", "130803": "累計折舊-租賃權益改良", "1309": "購建中固定資產", "130901": "待過戶房地產", "130902": "未完工程", "130903": "預付工程及土地款", "130904": "訂購機件及設備款", "1310": "生產性植物", "131001": "生產性植物", "131003": "累計折舊-生產性植物", "14": "投資性不動產", "1401": "投資性不動產", "140101": "投資性不動產", "140104": "累計折舊-投資性不動產", "1402": "建造中之投資性不動產", "140201": "建造中之投資性不動產", "15": "礦產資源", "1501": "礦產資源", "150101": "礦產資源", "150103": "累計折耗-礦產資源", "16": "生物資產-非流動", "1601": "消耗性生物資產-非流動", "160101": "消耗性生物資產-非流動", "160102": "累計折舊-消耗性生物資產-非流動", "1602": "生產性生物資產-非流動", "160201": "生產性生物資產-非流動", "160202": "累計折舊-生產性生物資產-非流動", "17": "無形資產", "1701": "無形資產", "170101": "專利權", "170102": "電腦軟體", "170103": "租賃權益", "170104": "遞延退休金成本", "170197": "發展中之無形資產", "170198": "其他無形資產", "18": "其他資產", "1801": "遞延資產", "180101": "遞延費用", "180102": "預付退休金", "1807": "什項資產", "180701": "存出保證金", "180702": "存出保證品", "180703": "催收款項", "180704": "備抵呆帳-催收款項", "180705": "暫付及待結轉帳項", "180708": "受託經營權益", "180709": "代管資產", "180710": "累計折舊-代管資產", "180711": "應付代管資產", "180798": "其他什項資產", "1808": "待處理資產", "180801": "委託處分資產", "180898": "其他待處理資產", "1809": "內部往來", "180901": "內部往來", "19": "信託代理與保證資產", "1901": "信託代理與保證資產", "190101": "保管有價證券", "190102": "保管品", "190103": "保證品", "190104": "應收代收款", "2": "負債", "21": "流動負債", "2101": "短期債務", "210101": "銀行透支", "210102": "短期借款", "210103": "應付商業本票", "210104": "應付商業本票折價", "210120": "應付到期長期負債", "2102": "應付款項", "210201": "應付票據", "210202": "應付帳款", "210203": "應付代收款", "210204": "應付薪工", "210205": "應付費用", "210206": "應付稅款", "210207": "應付利息", "210208": "應付佣金", "210209": "應付工程款", "210210": "應付繳庫數", "210211": "應付保險給付", "210298": "其他應付款", "2103": "預收款項", "210301": "預收貨款", "210302": "預收利息", "210303": "預收收入", "210304": "預收定金", "210305": "銷項稅額", "210306": "預收在建工程款", "210307": "在建工程", "210308": "預收保費", "210398": "其他預收款", "2104": "流動金融負債", "210401": "透過餘絀按公允價值衡量之金融負債-流動", "210402": "透過餘絀按公允價值衡量之金融負債評價調整-流動", "210403": "避險之金融負債-流動", "210404": "避險之金融負債評價調整-流動", "210405": "其他按攤銷後成本衡量之金融負債-流動", "210406": "以成本衡量之金融負債-流動", "210498": "其他金融負債-流動", "22": "長期負債", "2201": "長期債務", "220101": "應付債券", "220102": "應付債券溢價", "220103": "應付債券折價", "220104": "長期借款", "220105": "應付長期工程款", "220106": "應付租賃款", "220107": "應計退休金負債", "220108": "長期預收款", "220198": "其他長期負債", "2202": "非流動金融負債", "220201": "透過餘絀按公允價值衡量之金融負債-非流動", "220202": "透過餘絀按公允價值衡量之金融負債評價調整-非流動", "220203": "避險之金融負債-非流動", "220204": "避險之金融負債評價調整-非流動", "220205": "其他按攤銷後成本衡量之金融負債-非流動", "220206": "以成本衡量之金融負債-非流動", "220298": "其他金融負債-非流動", "28": "其他負債", "2801": "遞延負債", "280101": "遞延收入", "2802": "負債準備", "280201": "責任準備", "280202": "安全準備", "280203": "除役、復原及修復成本之負債準備", "280204": "虧損性合約之負債準備", "280205": "估計產品售後服務準備", "280206": "保證責任準備", "280298": "其他負債準備", "2807": "什項負債", "280701": "存入保證金", "280702": "應付保管款", "280703": "應付退休及離職金", "280704": "應付改善生活設施金", "280705": "暫收及待結轉帳項", "280708": "委託經營負債", "280798": "其他什項負債", "2809": "內部往來", "280901": "內部往來", "29": "信託代理與保證負債", "2901": "信託代理與保證負債", "290101": "應付保管有價證券", "290102": "應付保管品", "290103": "應付保證品", "290104": "受託代收款", "3": "淨值", "31": "基金", "3101": "基金", "310101": "基金", "310102": "預收基金", "32": "公積", "3201": "資本公積", "320101": "受贈公積", "320102": "採權益法認列之投資股權淨值變動數", "320198": "其他資本公積", "3202": "特別公積", "320201": "特別公積", "33": "累積餘絀", "3301": "累積賸餘", "330101": "累積賸餘", "330102": "本期賸餘", "330103": "追溯適用及追溯重編之影響數", "3302": "累積短絀", "330201": "累積短絀", "330202": "本期短絀", "330203": "追溯適用及追溯重編之影響數", "34": "淨值其他項目", "3401": "累積其他綜合餘絀", "340102": "現金流量避險中屬有效避險部分之避險工具餘絀", "340103": "國外營運機構財務報表換算之兌換差額", "340104": "未實現重估增值", "340105": "透過其他綜合餘絀按公允價值衡量之權益工具投資未實現評價餘絀", "340106": "透過其他綜合餘絀按公允價值衡量之債務工具投資未實現評價餘絀", "340198": "其他綜合餘絀", "3402": "未認列為退休金成本之淨短絀", "340201": "未認列為退休金成本之淨短絀"},
+      FNMWFUSEE: {"1": "用人費用", "11": "正式員額薪資", "1101": "管理會委員報酬", "1102": "顧問人員報酬", "1103": "職員薪金", "1104": "工員工資", "1105": "警餉", "12": "聘僱及兼職人員薪資", "1201": "聘用人員薪金", "1202": "約僱職員薪金", "1203": "約僱工員薪資", "1204": "兼職人員酬金", "13": "加(夜)班費", "1301": "延長工時加班費", "1302": "夜班費", "1303": "誤餐費", "1304": "未休假加班費", "14": "津貼", "1401": "水電津貼", "1402": "領班津貼", "1403": "僻地津貼", "1404": "危險工作津貼", "1405": "工地津貼", "1406": "高溫津貼", "1407": "出納津貼", "1408": "醫療技術津貼", "1498": "其他津貼", "15": "獎金", "1501": "績效獎金", "1502": "考績獎金", "1503": "年終獎金", "1504": "飛安獎金", "1598": "其他獎金", "16": "退休及卹償金", "1601": "職員退休及離職金", "1602": "工員退休及離職金", "1603": "卹償金", "17": "資遣費", "1701": "職員資遣費", "1702": "工員資遣費", "18": "福利費", "1801": "分擔員工保險費", "1802": "分擔退休人員及其配偶暨員工眷屬保險費", "1803": "傷病醫藥費", "1804": "提撥福利金", "1805": "員工通勤交通費", "1806": "分擔輔助建屋貸款利息", "1898": "其他福利費", "19": "提繳費", "1901": "提繳工資墊償費用", "2": "服務費用", "21": "水電費", "2101": "動力費", "2102": "工作場所電費", "2103": "宿舍電費", "2104": "工作場所水費", "2105": "宿舍水費", "2106": "氣體費", "2107": "其他場所水電費", "22": "郵電費", "2201": "郵費", "2202": "電話費", "2203": "電報費", "2204": "數據通信費", "23": "旅運費", "2301": "國內旅費", "2302": "國外旅費", "2303": "大陸地區旅費", "2304": "專力費", "2305": "貨物運費", "2306": "裝卸費", "2307": "港埠費", "2398": "其他旅運費", "24": "印刷裝訂及公告費", "2401": "印刷及裝訂費", "2402": "廣告費", "2403": "樣品贈送", "2404": "業務宣導費", "2405": "公告費", "25": "修理保養及保固費", "2501": "土地改良物修護費", "2502": "一般房屋修護費", "2503": "宿舍修護費", "2504": "其他建築修護費", "2505": "機械及設備修護費", "2506": "交通及運輸設備修護費", "2507": "什項設備修護費", "2598": "保固費", "26": "保險費", "2601": "一般房屋保險費", "2602": "宿舍保險費", "2603": "機械及設備保險費", "2604": "交通及運輸設備保險費", "2605": "什項設備保險費", "2606": "現金、存款及貨物保險費", "2607": "責任保險費", "2698": "其他保險費", "27": "一般服務費", "2701": "棧儲費", "2702": "包裝費", "2703": "公證費", "2704": "報關費", "2705": "理貨費", "2706": "佣金、匯費、經理費及手續費", "2707": "代理(辦)費", "2708": "加工費", "2709": "外包費", "2710": "節目演出費", "2711": "義(志)工服務費", "2712": "勞作金", "2713": "計時與計件人員酬金", "2714": "體育活動費", "28": "專業服務費", "2801": "技術合作費及權利金", "2802": "專技人員酬金", "2803": "法律事務費", "2804": "工程及管理諮詢服務費", "2805": "講課鐘點、稿費、出席審查及查詢費", "2806": "委託調查研究費", "2807": "委託檢驗(定)試驗認證費", "2808": "委託考選訓練費", "2809": "試務甄選費", "2810": "電腦軟體服務費", "2898": "其他", "29": "公關慰勞費", "2901": "公共關係費", "2902": "員工慰勞費", "2A": "媒體政策及業務宣導費", "2A01": "媒體政策及業務宣導費", "2B": "推展費", "2B01": "推展費", "3": "材料及用品費", "31": "使用材料費", "3101": "原料", "3102": "物料", "3103": "燃料", "3104": "油脂", "3105": "建築材料", "3106": "設備零件", "32": "用品消耗", "3201": "辦公(事務)用品", "3202": "報章什誌", "3203": "農業與園藝用品及環境美化費", "3204": "化學藥劑與實驗用品", "3205": "服裝", "3206": "食品", "3207": "飼料", "3208": "醫療用品(非醫療院所使用)", "3298": "其他", "33": "商品及醫療用品", "3301": "商品", "3302": "衛材", "3303": "藥品", "3304": "血液", "4": "租金與利息", "41": "地租及水租", "4101": "一般土地租金", "4102": "宿舍基地租金", "4103": "場地租金", "42": "房租", "4201": "一般房屋租金", "4202": "宿舍租金", "43": "機器租金", "4301": "電腦租金及使用費", "4302": "機械及設備租金", "44": "交通及運輸設備租金", "4401": "船租", "4402": "車租", "4403": "電信設備租金", "4404": "碼頭設備租金", "4405": "航空器租金", "4406": "貨櫃及車架租金", "45": "什項設備租金", "4501": "什項設備租金", "46": "利息", "4601": "債務利息", "4602": "債券利息", "4698": "其他利息", "5": "折舊、折耗及攤銷", "51": "不動產、廠房及設備折舊", "5111": "土地改良物折舊", "5121": "一般房屋折舊", "5122": "宿舍折舊", "5123": "其他建築折舊", "5131": "機械及設備折舊", "5141": "交通及運輸設備折舊", "5151": "什項設備折舊", "5161": "租賃資產折舊", "5162": "租賃權益改良折舊", "5171": "生產性植物折舊", "52": "投資性不動產折舊", "5201": "投資性不動產折舊", "53": "生物資產折舊", "5301": "消耗性生物資產折舊", "5302": "生產性生物資產折舊", "57": "其他折舊性資產折舊", "5701": "代管資產折舊", "5702": "其他什項資產折舊", "58": "折耗", "5801": "礦產資源折耗", "59": "攤銷", "5901": "攤銷租賃權益", "5902": "攤銷債券發行費用", "5903": "攤銷電腦軟體費", "5998": "其他攤銷費用", "6": "稅捐與規費(強制費)", "62": "土地稅", "6201": "土地增值稅", "6202": "一般土地地價稅", "6203": "宿舍基地地價稅", "63": "契稅", "6301": "契稅", "64": "房屋稅", "6401": "一般房屋稅", "6402": "宿舍房屋稅", "65": "消費與行為稅", "6501": "關稅", "6502": "貨物稅", "6503": "證券交易稅", "6504": "營業稅", "6505": "印花稅", "6506": "使用牌照稅", "66": "特別稅課", "6601": "礦區稅", "6698": "其他", "68": "規費", "6801": "行政規費與強制費", "6802": "事業規費", "6803": "汽車燃料使用費", "6804": "商港服務費", "6805": "未足額進用身障人員差額補助費", "6806": "碳費", "6898": "其他", "7": "會費、捐助、補助、分攤、救助(濟)與交流活動費", "71": "會費", "7101": "國際組織會費", "7102": "學術團體會費", "7103": "職業團體會費", "72": "捐助、補助與獎助", "7201": "補(協)助政府機關(構)", "7202": "捐助國內團體", "7203": "捐助私校", "7204": "捐助個人", "7205": "對外國之捐助", "7206": "獎助學員生給與", "7298": "其他", "73": "分擔", "7301": "分擔污染防制費", "7302": "分擔大樓管理費", "7303": "分擔礦場保安費", "7304": "分擔職業訓練費", "7398": "分擔其他費用", "74": "補貼(償)、獎勵、慰問與救助(濟)", "7401": "獎勵費用", "7402": "補貼環保費用", "7403": "補貼就業訓練津貼與貸(存)款利息", "7404": "補償眷村住戶費", "7405": "補償改建戶、眷村(營舍)住戶遷移費", "7406": "慰問金", "7407": "補貼收容人膳宿費、保險及遣返費", "7408": "收容人獎勵金", "7409": "收容人慰問金", "7410": "收容人眷屬救助金", "7411": "醫療衛生受害救濟給付", "7498": "其他", "75": "競賽及交流活動費", "7501": "技能競賽", "7502": "交流活動費", "8": "短絀、賠償與保險給付", "81": "各項短絀", "8101": "磅(現金分)差", "8102": "呆帳及保證短絀", "8103": "運輸及搬運短絀", "8104": "停工短絀", "8105": "損壞工作", "8106": "資產短絀", "8107": "災害短絀", "8108": "兌換短絀", "8109": "投資短絀", "8198": "其他短絀", "82": "賠償給付", "8201": "一般賠償", "8202": "旅運賠償", "8205": "公害賠償", "83": "保險給付", "8301": "保險給付", "84": "提存", "8401": "責任準備提存", "8402": "安全準備提存", "8498": "其他準備提存", "9": "其他", "91": "其他費用", "9101": "已分配製造費用", "9198": "其他"}
+    };
+
+    // Build reverse lookup (normalized name -> codes[])
+    function normName(s) {
+      return String(s || '')
+        .replace(/[\s\u3000]/g, '')
+        .replace(/（/g, '(').replace(/）/g, ')')
+        .replace(/[－—–]/g, '-')
+        .replace(/、/g, '、')
+        .trim();
+    }
+    const REVERSE_DICT = {};
+    Object.keys(DICT).forEach(k => {
+      REVERSE_DICT[k] = {};
+      Object.entries(DICT[k]).forEach(([code, name]) => {
+        const n = normName(name);
+        if (!REVERSE_DICT[k][n]) REVERSE_DICT[k][n] = [];
+        REVERSE_DICT[k][n].push(code);
+      });
+    });
+
+    // Custom user mappings stored in localStorage
+    const CUSTOM_MAP_KEY = 'dgbas_custom_subject_map_v1';
+    let customMap = JSON.parse(localStorage.getItem(CUSTOM_MAP_KEY) || '{}');
+    function saveCustomMap() {
+      localStorage.setItem(CUSTOM_MAP_KEY, JSON.stringify(customMap));
+    }
+
+    // ===== 2. XLS TEMPLATE SPECIFICATIONS (8 TEMPLATES) =====
+    const SPECS = {
+      MPALS: {
+        sheet: 'MPALS',
+        dataType: '收支月報',
+        row2Mode: 'YM',
+        headers: ['會計科目', '本月份預算數', '本年度法定預算數', '本月份實際數'],
+        numCols: [1, 2, 3],
+        decimals: { 1: 2, 2: 2, 3: 2 },
+        codeCol: 0,
+        maxLen: { 0: 14 },
+        dictKey: 'MPALS'
+      },
+      MBALANCE: {
+        sheet: 'MBALANCE',
+        dataType: '平衡月表',
+        row2Mode: 'YM',
+        headers: ['會計科目', '金額'],
+        numCols: [1],
+        decimals: { 1: 2 },
+        codeCol: 0,
+        maxLen: { 0: 20 },
+        dictKey: 'MBALANCE'
+      },
+      MASSETS: {
+        sheet: 'MASSETS',
+        dataType: '購建固定資產計畫執行情形月報',
+        row2Mode: 'YM',
+        headers: ['調整數', '奉准先行辦理數', '累計預算分配數', '本年度法定預算數', '計畫年度', '差異或落後原因', '計畫類型', '計畫種類', '計畫編號', '分支計畫', '資產科目', '改進措施', '科目性質', '備註', '應付未付數', '實支數', '以前年度保留數'],
+        numCols: [0, 1, 2, 3, 14, 15, 16],
+        decimals: { 0:2, 1:2, 2:2, 3:2, 14:2, 15:2, 16:2 }
+      },
+      FNMWFBEFFECT: {
+        sheet: 'FNMWFBEFFECT',
+        dataType: '主要營運項目執行明細表',
+        row2Mode: 'YMD',
+        headers: ['實際-本月金額', '實際-上月累計金額', '實際-本月累計金額', '預算-本月金額', '預算-上月累計金額', '預算-本月累計金額', '預算-本月數量', '預算-上月累計數量', '預算-本月累計數量', '實際-本月數量', '實際-上月累計數量', '實際-本月累計數量', '業務計畫', '業務計畫名稱', '業務計畫單位', '業務計畫單位名稱'],
+        numCols: [0,1,2,3,4,5,6,7,8,9,10,11],
+        decimals: { 0:2,1:2,2:2,3:2,4:2,5:2,6:5,7:5,8:5,9:5,10:5,11:5 }
+      },
+      FNMWFEFFECT: {
+        sheet: 'FNMWFEFFECT',
+        dataType: '產品銷售(營運)量值表',
+        row2Mode: 'YMD',
+        headers: ['實際-本月金額', '實際-上月累計金額', '實際-本月累計金額', '預算-本月金額', '預算-上月累計金額', '預算-本月累計金額', '預算-本月數量', '預算-上月累計數量', '預算-本月累計數量', '實際-本月數量', '實際-上月累計數量', '實際-本月累計數量', '業務計畫', '業務計畫名稱', '業務計畫單位', '業務計畫單位名稱', '預算-本月單價', '預算-累計單價', '實際-本月單價', '實際-累計單價'],
+        numCols: [0,1,2,3,4,5,6,7,8,9,10,11,16,17,18,19],
+        decimals: { 0:2,1:2,2:2,3:2,4:2,5:2,6:2,7:2,8:2,9:2,10:2,11:2,16:2,17:2,18:2,19:2 }
+      },
+      FNMWFEFFECT2: {
+        sheet: 'FNMWFEFFECT2',
+        dataType: '產品生產量值表',
+        row2Mode: 'YMD',
+        headers: ['實際-本月金額', '實際-上月累計金額', '實際-本月累計金額', '預算-本月金額', '預算-上月累計金額', '預算-本月累計金額', '預算-本月數量', '預算-上月累計數量', '預算-本月累計數量', '實際-本月數量', '實際-上月累計數量', '實際-本月累計數量', '業務計畫', '業務計畫名稱', '業務計畫單位', '業務計畫單位名稱', '預算-本月單價', '預算-累計單價', '實際-本月單價', '實際-累計單價'],
+        numCols: [0,1,2,3,4,5,6,7,8,9,10,11,16,17,18,19],
+        decimals: { 0:2,1:2,2:2,3:2,4:2,5:2,6:2,7:2,8:2,9:2,10:2,11:2,16:2,17:2,18:2,19:2 }
+      },
+      FNMWFUSEE: {
+        sheet: 'FNMWFUSEE',
+        dataType: '各項費用彙計表',
+        row2Mode: 'YM',
+        headers: ['法定預算數', '科目編號', '本月份執行數'],
+        numCols: [0, 2],
+        decimals: { 0: 2, 2: 2 },
+        codeCol: 1,
+        maxLen: { 1: 20 },
+        dictKey: 'FNMWFUSEE'
+      },
+      FNMWFDEBT: {
+        sheet: 'FNMWFDEBT',
+        dataType: '一年以上債務增減',
+        row2Mode: 'YMD',
+        headers: ['舉借奉准先行辦理數', '償還奉准先行辦理數', '本月份調整數減少', '本月份調整數增加', '償還起始年月', '備註', '本月底借款餘額', '償還迄止年月', '本月利息償付金額', '性質', '本月舉借金額', '本月償還金額', '舉借預算數', '償還預算數', '截至上月底借款餘額', '承貸單位', '舉借以前年度保留數', '償還以前年度保留數', '借款年度', '借款項目名稱', '借款項目代碼'],
+        numCols: [0,1,2,3,6,8,10,11,12,13,14,16,17],
+        decimals: { 0:2,1:2,2:2,3:2,6:2,8:2,10:2,11:2,12:2,13:2,14:2,16:2,17:2 }
+      }
+    };
+
+    const VALID_ASSET_CODES = new Set(['1301','1302','1303','1304','1305','1306','1307','1308','1310']);
+
+    // ===== 3. UTILITY FUNCTIONS =====
+    function colLetter(idx) {
+      let s = '', n = idx + 1;
+      while (n > 0) {
+        let r = (n - 1) % 26;
+        s = String.fromCharCode(65 + r) + s;
+        n = Math.floor((n - 1) / 26);
+      }
+      return s;
+    }
+    function escHtml(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function escXml(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+    }
+    function visualizeWS(s) {
+      const str = String(s ?? '');
+      return escHtml(str)
+        .replace(/^ +| +$/g, m => '<span class="ws-symbol">' + '␣'.repeat(m.length) + '</span>')
+        .replace(/\u3000/g, '<span class="ws-symbol">〿</span>')
+        .replace(/\r?\n/g, '<span class="ws-symbol">↵</span>\n');
+    }
+    function lastDayOfRocMonth(rocYear, month) {
+      const y = parseInt(rocYear, 10) + 1911;
+      const m = parseInt(month, 10);
+      if (isNaN(y) || isNaN(m) || m < 1 || m > 12) return '31';
+      return String(new Date(y, m, 0).getDate()).padStart(2, '0');
+    }
+    function isValidRocYMD(str) {
+      if (!/^\d{7}$/.test(str)) return false;
+      const y = str.slice(0,3), m = str.slice(3,5), d = str.slice(5,7);
+      const mi = parseInt(m, 10);
+      if (mi < 1 || mi > 12) return false;
+      return d === lastDayOfRocMonth(y, m);
+    }
+    function parseNum(v) {
+      if (v === null || v === undefined) return null;
+      const trimmed = String(v).trim();
+      if (trimmed === '') return null;
+      let s = trimmed.replace(/[,\s\u3000$NT元]/g, '');
+      if (/^[-－—–]+$/.test(s)) return 0;
+      if (/^\(.*\)$/.test(s)) s = '-' + s.slice(1, -1);
+      const n = Number(s);
+      return isNaN(n) ? null : n;
+    }
+    function countIndent(rawStr) {
+      const m = String(rawStr || '').match(/^[\s\u3000]+/);
+      if (!m) return 0;
+      let units = 0;
+      for (const ch of m[0]) units += (ch === '\u3000' ? 1 : 0.5);
+      return Math.floor(units);
+    }
+    function downloadBlob(content, mime, filename) {
+      const url = URL.createObjectURL(new Blob([content], { type: mime }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ===== 4. TAB SWITCHING =====
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // ===== 5. VALIDATOR ENGINE =====
+    let valResults = [];
+    let activeValIdx = -1;
+
+    function detectPrintReport(wb, sheetName, grid) {
+      const topText = grid.slice(0, 6).flat().join(' ');
+      const hasSystemHeader = (grid[0] && String(grid[0][0]||'').trim() === '區分碼');
+      if (hasSystemHeader) return false;
+      if (wb.SheetNames.length >= 3 && wb.SheetNames.some(n => /封面|目次|收支餘絀|平衡表/.test(n))) return true;
+      if (/中華民國\s*\d+\s*年/.test(topText) || /單位[:：︰]\s*新臺幣/.test(topText) || /科目名稱|科\s*目/.test(topText)) return true;
+      return false;
+    }
+
+    function validateExcelFile(fileName, wb, forcedSpecKey = null, rawFile = null) {
+      const optStrictText = document.getElementById('optStrictText').checked;
+      const optCheckDict = document.getElementById('optCheckDict').checked;
+      const optStrictDecimals = document.getElementById('optStrictDecimals').checked;
+
+      const sheetName = wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      const range = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s:{r:0,c:0}, e:{r:0,c:0} };
+      const nrows = range.e.r + 1;
+      const ncols = range.e.c + 1;
+
+      const grid = [];
+      const types = [];
+      for (let r = 0; r < nrows; r++) {
+        const rowVals = [], rowTypes = [];
+        for (let c = 0; c < ncols; c++) {
+          const addr = XLSX.utils.encode_cell({r, c});
+          const cell = ws[addr];
+          if (!cell) { rowVals.push(''); rowTypes.push('EMPTY'); }
+          else { rowVals.push(cell.v !== undefined ? String(cell.v) : ''); rowTypes.push(cell.t === 's' ? 'TEXT' : cell.t === 'n' ? 'NUMBER' : cell.t); }
+        }
+        grid.push(rowVals);
+        types.push(rowTypes);
+      }
+
+      const issues = [];
+      const addIssue = (level, coord, rule, msg) => issues.push({ level, coord, rule, msg });
+
+      // Check print report
+      const isPrint = detectPrintReport(wb, sheetName, grid);
+
+      // Determine spec
+      let specKey = forcedSpecKey;
+      if (!specKey) {
+        if (SPECS[sheetName]) specKey = sheetName;
+        else {
+          const d1 = String((grid[0] && grid[0][3]) || '').trim();
+          for (const [k, sp] of Object.entries(SPECS)) {
+            if (d1 === sp.dataType || (k === 'MBALANCE' && d1 === '平衡月報')) { specKey = k; break; }
+          }
+        }
+      }
+
+      if (isPrint) {
+        addIssue('error', 'A1', '檔案類型不符', '偵測為「列印／人工閱讀用報表」（含標題列、單位列或多分頁月報），無法直接匯入會計系統。請改用電子化轉檔用 .xls，或點選上方按鈕送往「報表轉 XML 工作站」。');
+      }
+
+      if (!specKey) {
+        if (!isPrint) {
+          addIssue('error', '工作表', '無法辨識範本', `工作表「${sheetName}」與 D1 資料別均無法對應 8 種電子化範本，請手動選擇套用範本。`);
+        }
+        return { fileName, fileType: 'excel', sheetName, specKey: null, isPrint, issues, grid, types, rawFile, wb };
+      }
+
+      const spec = SPECS[specKey];
+
+      // 1. Sheet name check
+      if (sheetName !== spec.sheet) {
+        addIssue('error', '工作表名稱', '工作表名稱錯誤', `應為「${spec.sheet}」，目前為「${sheetName}」`);
+      }
+      if (wb.SheetNames.length > 1) {
+        addIssue('warn', '工作表數量', '多餘工作表', `活頁簿含 ${wb.SheetNames.length} 個工作表（${wb.SheetNames.join(', ')}），建議僅保留「${spec.sheet}」`);
+      }
+      if (ws['!merges'] && ws['!merges'].length > 0) {
+        addIssue('error', '版面結構', '禁止合併儲存格', `偵測到 ${ws['!merges'].length} 處合併儲存格，會計系統匯入檔不可含合併儲存格`);
+      }
+
+      // 2. Row 1 check
+      const r1 = grid[0] || [];
+      if (r1[0] !== '區分碼') addIssue('error', 'A1', '第1列表頭', `A1 應為「區分碼」，目前為「${r1[0] || '(空白)'}」`);
+      if (r1[1] !== 'A') addIssue('error', 'B1', '區分碼值域', `B1 應為「A」（會計月報），目前為「${r1[1] || '(空白)'}」`);
+      if (r1[2] !== '資料別') addIssue('error', 'C1', '第1列表頭', `C1 應為「資料別」，目前為「${r1[2] || '(空白)'}」`);
+      if (r1[3] !== spec.dataType) {
+        const extra = (specKey === 'MBALANCE' && r1[3] === '平衡月報') ? '（注意：官方範本固定為「平衡月表」而非「平衡月報」）' : '';
+        addIssue('error', 'D1', '資料別名稱', `D1 應為「${spec.dataType}」，目前為「${r1[3] || '(空白)'}」${extra}`);
+      }
+
+      // 3. Row 2 check
+      const r2 = grid[1] || [];
+      if (spec.row2Mode === 'YM') {
+        if (r2[0] !== '年度') addIssue('error', 'A2', '第2列表頭', `A2 應為「年度」，目前為「${r2[0] || ''}」`);
+        if (!/^\d{3}$/.test(r2[1] || '')) addIssue('error', 'B2', '年度格式', `B2 應為 3 碼民國年（如 113），目前為「${r2[1] || ''}」`);
+        if (r2[2] !== '基金') addIssue('error', 'C2', '第2列表頭', `C2 應為「基金」，目前為「${r2[2] || ''}」`);
+        if (!/^\d{4,20}$/.test(r2[3] || '')) addIssue('error', 'D2', '基金代碼', `D2 基金代碼格式異常：「${r2[3] || ''}」`);
+        if (r2[4] !== '月份') addIssue('error', 'E2', '第2列表頭', `E2 應為「月份」，目前為「${r2[4] || ''}」`);
+        if (!/^(0[1-9]|1[0-2])$/.test(r2[5] || '')) addIssue('error', 'F2', '月份格式', `F2 應為 2 碼補零月份（01~12），目前為「${r2[5] || ''}」`);
+      } else {
+        if (r2[0] !== '年月日') addIssue('error', 'A2', '第2列表頭', `A2 應為「年月日」，目前為「${r2[0] || ''}」`);
+        if (!isValidRocYMD(r2[1] || '')) addIssue('error', 'B2', '年月日格式', `B2 應為 7 碼當月最後一日（如 1130731），目前為「${r2[1] || ''}」`);
+        if (r2[2] !== '基金') addIssue('error', 'C2', '第2列表頭', `C2 應為「基金」，目前為「${r2[2] || ''}」`);
+        if (!/^\d{4,20}$/.test(r2[3] || '')) addIssue('error', 'D2', '基金代碼', `D2 基金代碼格式異常：「${r2[3] || ''}」`);
+        if (r2[4] !== '階段') addIssue('error', 'E2', '第2列表頭', `E2 應為「階段」，目前為「${r2[4] || ''}」`);
+        if (!['1','2','3'].includes(r2[5] || '')) addIssue('error', 'F2', '階段值域', `F2 應為 1（12月可為1~3），目前為「${r2[5] || ''}」`);
+      }
+
+      // 4. Row 3 headers check
+      const r3 = grid[2] || [];
+      spec.headers.forEach((h, ci) => {
+        const actual = r3[ci] || '';
+        if (actual !== h) {
+          addIssue('error', `${colLetter(ci)}3`, '欄位標題不符', `應為「${h}」，目前為「${actual || '(空白)'}」`);
+        }
+      });
+
+      // 5. Find ROWEND
+      let rowEndIdx = -1;
+      for (let r = 3; r < nrows; r++) {
+        if (String(grid[r][0] || '').trim() === 'ROWEND') { rowEndIdx = r; break; }
+      }
+      if (rowEndIdx === -1) {
+        addIssue('error', `A${nrows}`, '缺少結尾標記', '未找到「ROWEND」結尾列，系統將無法判斷資料結束位置');
+      } else {
+        if (grid[rowEndIdx][0] !== 'ROWEND') {
+          addIssue('error', `A${rowEndIdx+1}`, '隱藏空白', 'ROWEND 前後含有多餘空白');
+        }
+        if (rowEndIdx < nrows - 1) {
+          const hasAfter = grid.slice(rowEndIdx + 1).some(row => row.some(v => v !== ''));
+          if (hasAfter) addIssue('warn', `A${rowEndIdx+2}`, 'ROWEND 後有資料', 'ROWEND 之後仍有非空儲存格，系統可能會忽略或報錯');
+        }
+      }
+
+      // 6. Data rows validation
+      const dataEnd = rowEndIdx === -1 ? nrows : rowEndIdx;
+      const seenCodes = new Set();
+      let balAsset = null, balLiab = null, balNet = null;
+
+      for (let r = 3; r < dataEnd; r++) {
+        const row = grid[r];
+        const rTypes = types[r];
+        const rowNo = r + 1;
+
+        // Check cell text type & leading/trailing spaces
+        for (let c = 0; c < spec.headers.length; c++) {
+          const val = row[c] || '';
+          const coord = `${colLetter(c)}${rowNo}`;
+          if (optStrictText && val !== '' && rTypes[c] !== 'TEXT') {
+            addIssue('warn', coord, '儲存格型態', `建議為純文字 (TEXT)，目前為 ${rTypes[c]}（數值可能遺失前導0或小數位）`);
+          }
+          if (val !== val.trim() || /[\r\n]/.test(val)) {
+            addIssue('warn', coord, '隱藏空白/換行', `儲存格「${spec.headers[c]}」含前後空白或換行符號`);
+          }
+        }
+
+        // Numeric columns
+        spec.numCols.forEach(c => {
+          const val = row[c] || '';
+          const coord = `${colLetter(c)}${rowNo}`;
+          const dec = spec.decimals[c] ?? 2;
+          if (val === '') {
+            addIssue('error', coord, '必填數值空白', `「${spec.headers[c]}」不可空白（無金額應填 0.${'0'.repeat(dec)}）`);
+          } else if (/,/.test(val)) {
+            addIssue('error', coord, '禁止千分位逗號', `「${val}」含有逗號，請移除千分位符號`);
+          } else if (!/^-?\d+(\.\d+)?$/.test(val)) {
+            addIssue('error', coord, '數值格式錯誤', `「${val}」不是合法數字`);
+          } else if (optStrictDecimals) {
+            const decRe = new RegExp(`^-?\\d+\\.\\d{${dec}}$`);
+            if (!decRe.test(val)) {
+              addIssue('warn', coord, '小數位數', `「${spec.headers[c]}」建議為 ${dec} 位小數，目前為「${val}」`);
+            }
+          }
+        });
+
+        // Subject code check
+        if (spec.codeCol !== undefined) {
+          const c = spec.codeCol;
+          const code = (row[c] || '').trim();
+          const coord = `${colLetter(c)}${rowNo}`;
+          if (!code) {
+            addIssue('error', coord, '科目代碼空白', '會計／用途別科目代碼不可空白');
+          } else {
+            if (spec.maxLen && spec.maxLen[c] && code.length > spec.maxLen[c]) {
+              addIssue('error', coord, '長度超限', `代碼長度 ${code.length} 超過上限 ${spec.maxLen[c]}`);
+            }
+            if (seenCodes.has(code)) {
+              addIssue('warn', coord, '重複科目代碼', `科目代碼「${code}」在同一報表重複出現`);
+            }
+            seenCodes.add(code);
+            if (optCheckDict && spec.dictKey && DICT[spec.dictKey] && !DICT[spec.dictKey][code]) {
+              addIssue('warn', coord, '非標準簡表科目', `代碼「${code}」不在作業基金標準簡表中，請確認是否為自訂常用科目`);
+            }
+            if (specKey === 'MBALANCE') {
+              const amt = parseFloat(row[1]);
+              if (!isNaN(amt)) {
+                if (code === '1') balAsset = amt;
+                if (code === '2') balLiab = amt;
+                if (code === '3') balNet = amt;
+              }
+            }
+          }
+        }
+
+        // Special API.docx domain rules
+        if (specKey === 'MASSETS') {
+          const pType = (row[6]||'').trim(), pKind = (row[7]||'').trim();
+          const pYear = (row[4]||'').trim(), pNo = (row[8]||'').trim(), pSub = (row[9]||'').trim();
+          const assetCode = (row[10]||'').trim(), nature = (row[12]||'').trim();
+          if (!['0','1'].includes(pType)) addIssue('error', `G${rowNo}`, '計畫類型值域', `作業基金計畫類型應為 0 或 1，目前為「${pType}」`);
+          if (pKind && !['1','2'].includes(pKind)) addIssue('error', `H${rowNo}`, '計畫種類值域', `計畫種類應為 1 或 2，目前為「${pKind}」`);
+          if (pType === '0') {
+            if (!/^\d{3}$/.test(pYear)) addIssue('error', `E${rowNo}`, '專案必填計畫年度', '計畫類型=0(專案)時，計畫年度應填 3 碼民國年');
+            if (!/^\d{2}$/.test(pNo)) addIssue('error', `I${rowNo}`, '專案必填計畫編號', '計畫類型=0(專案)時，計畫編號應填 2 碼');
+            if (pSub && pNo && !pSub.startsWith(pNo)) addIssue('warn', `J${rowNo}`, '分支計畫編號規則', `分支計畫「${pSub}」應以計畫編號「${pNo}」開頭`);
+          }
+          if (!VALID_ASSET_CODES.has(assetCode)) addIssue('error', `K${rowNo}`, '資產科目值域', `「${assetCode}」非作業基金允許之資產科目 (1301~1308, 1310)`);
+          if (!['0','1'].includes(nature)) addIssue('error', `M${rowNo}`, '科目性質值域', `科目性質應為 0(一般) 或 1(購建中)，目前為「${nature}」`);
+        }
+
+        if (specKey === 'FNMWFDEBT') {
+          const startYM = (row[4]||'').trim(), endYM = (row[7]||'').trim();
+          const nature = (row[9]||'').trim(), loanY = (row[18]||'').trim();
+          if (!/^\d{5}$/.test(startYM)) addIssue('error', `E${rowNo}`, '償還起始年月', `應為 5 碼 (YYYMM)，目前為「${startYM}」`);
+          if (!/^\d{5}$/.test(endYM)) addIssue('error', `H${rowNo}`, '償還迄止年月', `應為 5 碼 (YYYMM)，目前為「${endYM}」`);
+          if (startYM && endYM && startYM > endYM) addIssue('warn', `H${rowNo}`, '起迄年月邏輯', `償還迄止年月 (${endYM}) 早於起始年月 (${startYM})`);
+          if (!['1','2'].includes(nature)) addIssue('error', `J${rowNo}`, '性質值域', `性質應為 1(自償性) 或 2(非自償性)，目前為「${nature}」`);
+          if (!/^\d{3}$/.test(loanY)) addIssue('error', `S${rowNo}`, '借款年度', `借款年度應為 3 碼補零民國年，目前為「${loanY}」`);
+        }
+      }
+
+      // Balance sheet accounting equation check
+      if (specKey === 'MBALANCE' && balAsset !== null && balLiab !== null && balNet !== null) {
+        const diff = Math.round((balAsset - (balLiab + balNet)) * 100) / 100;
+        if (Math.abs(diff) > 0.01) {
+          addIssue('error', 'B4', '會計恆等式不平', `資產(1)=${balAsset.toLocaleString()} ≠ 負債(2)+淨值(3)=${(balLiab+balNet).toLocaleString()}，差額 ${diff.toLocaleString()}`);
+        }
+      }
+
+      return { fileName, fileType: 'excel', sheetName, specKey, isPrint, issues, grid, types, rawFile, wb };
+    }
+
+    function validateXmlFile(fileName, xmlText) {
+      const optCheckDict = document.getElementById('optCheckDict').checked;
+      const issues = [];
+      const addIssue = (level, coord, rule, msg) => issues.push({ level, coord, rule, msg });
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'application/xml');
+      const parseErr = doc.querySelector('parsererror');
+      if (parseErr) {
+        addIssue('error', 'XML語法', 'XML 解析失敗', parseErr.textContent.slice(0, 200));
+        return { fileName, fileType: 'xml', specKey: 'XML', issues, xmlText };
+      }
+
+      const root = doc.documentElement;
+      if (root.tagName !== 'NBA_ROOT') {
+        addIssue('error', '根節點', '根節點錯誤', `根節點應為 <NBA_ROOT>，目前為 <${root.tagName}>`);
+      }
+
+      const defineNode = root.querySelector('DEFINE');
+      const common = root.querySelector('COMMON');
+      const isSbaSingle = Boolean(defineNode || (common && (common.querySelector('年度') || common.querySelector('月份'))));
+      const specLabel = isSbaSingle ? 'SBA 單表 XML' : 'API 批次 XML';
+
+      if (isSbaSingle) {
+        if (!defineNode) {
+          addIssue('error', '<DEFINE>', '缺少表頭定義', 'SBA 單表匯入 XML 應包含 <DEFINE> 節點');
+        } else {
+          const dDiv = (defineNode.querySelector('區分碼')?.textContent || '').trim();
+          const dType = (defineNode.querySelector('資料別')?.textContent || '').trim();
+          if (dDiv !== 'A') addIssue('error', 'DEFINE/區分碼', '值域錯誤', `應為 A，目前為「${dDiv}」`);
+          if (!dType) addIssue('error', 'DEFINE/資料別', '資料別空白', '缺少 <資料別>');
+        }
+        if (!common) {
+          addIssue('error', '<COMMON>', '缺少共通表頭', '缺少 <COMMON> 節點');
+        } else {
+          const getVal = tag => (common.querySelector(tag)?.textContent || '').trim();
+          if (!/^\d{3}$/.test(getVal('年度'))) addIssue('error', 'COMMON/年度', '年度格式', `應為 3 碼民國年（如 115），目前為「${getVal('年度')}」`);
+          if (!/^(0[1-9]|1[0-2])$/.test(getVal('月份'))) addIssue('error', 'COMMON/月份', '月份格式', `應為 2 碼補零月份（01~12），目前為「${getVal('月份')}」`);
+          if (!getVal('基金') || getVal('基金').length > 20) addIssue('error', 'COMMON/基金', '基金代碼', '基金代碼不可空白且不可超過 20 碼');
+        }
+      } else {
+        if (!common) {
+          addIssue('error', '<COMMON>', '缺少共通表頭', '缺少 <COMMON> 節點');
+        } else {
+          const getVal = tag => (common.querySelector(tag)?.textContent || '').trim();
+          if (!['0','1','2'].includes(getVal('政府別'))) addIssue('error', 'COMMON/政府別', '值域錯誤', `應為 0/1/2，目前為「${getVal('政府別')}」`);
+          if (!/^\d{8}$/.test(getVal('行政區域別'))) addIssue('error', 'COMMON/行政區域別', '格式錯誤', `應為 8 碼（中央 00000000），目前為「${getVal('行政區域別')}」`);
+          if (!['P','W','G'].includes(getVal('基金種類'))) addIssue('error', 'COMMON/基金種類', '值域錯誤', `應為 P/W/G，目前為「${getVal('基金種類')}」`);
+          if (getVal('區分碼') !== 'A') addIssue('error', 'COMMON/區分碼', '值域錯誤', `應為 A，目前為「${getVal('區分碼')}」`);
+          if (!isValidRocYMD(getVal('年月日'))) addIssue('error', 'COMMON/年月日', '日期格式', `應為 7 碼當月最後一日（如 1151130），目前為「${getVal('年月日')}」`);
+          if (!getVal('基金') || getVal('基金').length > 20) addIssue('error', 'COMMON/基金', '基金代碼', '基金代碼不可空白且不可超過 20 碼');
+        }
+      }
+
+      const xmlNodeRules = {
+        MPALS: { codeTag: '會計科目', dictKey: 'MPALS', numTags: ['本年度法定預算數', '本月份預算數', '本月份實際數'], altNum: { '本月份預算數':'本月預算數', '本月份實際數':'本月實際數' } },
+        MBALANCE: { codeTag: '會計科目', dictKey: 'MBALANCE', numTags: ['金額'] },
+        FNMWFUSEE: { codeTag: '科目編號', dictKey: 'FNMWFUSEE', numTags: ['法定預算數', '本月份執行數'] },
+        MASSETS: { numTags: ['以前年度保留數','本年度法定預算數','奉准先行辦理數','調整數','累計預算分配數','實支數','應付未付數'] }
+      };
+
+      let foundAnyReport = false;
+      Object.entries(xmlNodeRules).forEach(([nodeName, cfg]) => {
+        const sec = root.querySelector(nodeName);
+        if (!sec) return;
+        foundAnyReport = true;
+        const rows = sec.querySelectorAll('ROW');
+        if (rows.length === 0) addIssue('warn', `<${nodeName}>`, '無資料列', `<${nodeName}> 內沒有任何 <ROW>`);
+        const seenCodes = new Set();
+        let balA = null, balL = null, balN = null;
+        rows.forEach((row, idx) => {
+          const rTag = `${nodeName}[ROW #${idx+1}]`;
+          if (cfg.codeTag) {
+            const code = (row.querySelector(cfg.codeTag)?.textContent || '').trim();
+            if (!code) addIssue('error', rTag, '科目空白', `缺少 <${cfg.codeTag}>`);
+            else {
+              if (seenCodes.has(code)) addIssue('warn', rTag, '重複科目代碼', `代碼「${code}」重複出現`);
+              seenCodes.add(code);
+              if (optCheckDict && cfg.dictKey && DICT[cfg.dictKey] && !DICT[cfg.dictKey][code]) {
+                addIssue('warn', rTag, '非標準簡表科目', `代碼「${code}」不在標準簡表中`);
+              }
+              if (nodeName === 'MBALANCE') {
+                const amt = parseFloat((row.querySelector('金額')?.textContent || '').trim());
+                if (!isNaN(amt)) {
+                  if (code === '1') balA = amt;
+                  if (code === '2') balL = amt;
+                  if (code === '3') balN = amt;
+                }
+              }
+            }
+          }
+          cfg.numTags.forEach(nt => {
+            let el = row.querySelector(nt);
+            if (!el && cfg.altNum && cfg.altNum[nt]) el = row.querySelector(cfg.altNum[nt]);
+            if (!el) {
+              addIssue('error', rTag, '缺少欄位', `缺少 <${nt}> 標籤`);
+            } else {
+              const v = el.textContent.trim();
+              if (!/^-?\d+(\.\d+)?$/.test(v)) addIssue('error', `${rTag}/${nt}`, '數值格式', `「${v}」不是合法數字`);
+            }
+          });
+          if (nodeName === 'MASSETS') {
+            const pt = (row.querySelector('計畫類型')?.textContent || '').trim();
+            const ac = (row.querySelector('資產科目')?.textContent || '').trim();
+            const nat = (row.querySelector('科目性質')?.textContent || '').trim();
+            if (!['0','1'].includes(pt)) addIssue('error', rTag, '計畫類型', `應為 0 或 1，目前為「${pt}」`);
+            if (!VALID_ASSET_CODES.has(ac)) addIssue('error', rTag, '資產科目', `「${ac}」非作業基金允許資產科目`);
+            if (!['0','1'].includes(nat)) addIssue('error', rTag, '科目性質', `應為 0 或 1，目前為「${nat}」`);
+          }
+        });
+        if (nodeName === 'MBALANCE' && balA !== null && balL !== null && balN !== null) {
+          const diff = Math.round((balA - (balL + balN)) * 100) / 100;
+          if (Math.abs(diff) > 0.01) {
+            addIssue('error', 'MBALANCE', '會計恆等式不平', `資產(1)=${balA.toLocaleString()} ≠ 負債(2)+淨值(3)=${(balL+balN).toLocaleString()}，差額 ${diff.toLocaleString()}`);
+          }
+        }
+      });
+
+      if (!foundAnyReport) {
+        addIssue('warn', 'NBA_ROOT', '未檢出作業基金報表節點', '未包含 MPALS / MBALANCE / FNMWFUSEE / MASSETS 等作業基金節點');
+      }
+
+      return { fileName, fileType: 'xml', specKey: specLabel, issues, xmlText };
+    }
+
+    function renderValUI() {
+      const sumEl = document.getElementById('valSummary');
+      const wsEl = document.getElementById('valWorkspace');
+      if (valResults.length === 0) {
+        sumEl.style.display = 'none';
+        wsEl.style.display = 'none';
+        return;
+      }
+      sumEl.style.display = 'grid';
+      wsEl.style.display = 'grid';
+
+      let passCnt = 0, errTotal = 0, warnTotal = 0;
+      valResults.forEach(r => {
+        const e = r.issues.filter(i => i.level === 'error').length;
+        const w = r.issues.filter(i => i.level === 'warn').length;
+        if (e === 0) passCnt++;
+        errTotal += e;
+        warnTotal += w;
+      });
+      document.getElementById('sumFiles').textContent = valResults.length;
+      document.getElementById('sumPass').textContent = passCnt;
+      document.getElementById('sumErr').textContent = errTotal;
+      document.getElementById('sumWarn').textContent = warnTotal;
+
+      const listEl = document.getElementById('valFileList');
+      listEl.innerHTML = '';
+      valResults.forEach((r, i) => {
+        const e = r.issues.filter(x => x.level === 'error').length;
+        const w = r.issues.filter(x => x.level === 'warn').length;
+        const div = document.createElement('div');
+        div.className = 'file-item' + (i === activeValIdx ? ' active' : '');
+        div.innerHTML = `
+          <div class="file-name">${escHtml(r.fileName)}</div>
+          <div class="badges">
+            <span class="badge badge-info">${escHtml(r.specKey || (r.isPrint ? '列印用報表' : '未辨識'))}</span>
+            ${e > 0 ? `<span class="badge badge-err">${e} 錯誤</span>` : `<span class="badge badge-ok">通過</span>`}
+            ${w > 0 ? `<span class="badge badge-warn">${w} 警告</span>` : ''}
+          </div>`;
+        div.onclick = () => { activeValIdx = i; renderValUI(); };
+        listEl.appendChild(div);
+      });
+
+      if (activeValIdx < 0 || activeValIdx >= valResults.length) activeValIdx = 0;
+      renderValDetail(valResults[activeValIdx]);
+    }
+
+    function renderValDetail(res) {
+      const detailEl = document.getElementById('valDetailCard');
+      const previewEl = document.getElementById('valPreviewCard');
+      const errs = res.issues.filter(i => i.level === 'error').length;
+      const warns = res.issues.filter(i => i.level === 'warn').length;
+
+      let specSelectHtml = '';
+      if (res.fileType === 'excel') {
+        const opts = Object.keys(SPECS).map(k => `<option value="${k}" ${res.specKey===k?'selected':''}>${k} (${SPECS[k].dataType})</option>`).join('');
+        specSelectHtml = `<select id="manualSpecSelect" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px"><option value="">-- 自動偵測 --</option>${opts}</select>`;
+      }
+
+      let printBanner = '';
+      if (res.isPrint) {
+        printBanner = `
+          <div class="print-banner">
+            <div><strong>偵測為「列印用報表」</strong>：此檔案非會計系統電子化匯入格式，無法直接匯入。</div>
+            <button class="btn btn-warn btn-sm" id="btnQuickSendConv">一鍵送往 XML 轉換工作站 &rarr;</button>
+          </div>`;
+      }
+
+      const rowsHtml = res.issues.length === 0
+        ? `<tr><td colspan="4" style="text-align:center;color:var(--ok);font-weight:700;padding:18px">全部檢核通過，無錯誤或警告！</td></tr>`
+        : res.issues.map(it => {
+            const isCell = /^[A-Z]+\d+$/.test(it.coord);
+            const coordHtml = isCell
+              ? `<span class="coord-link" data-coord="${it.coord}">${it.coord}</span>`
+              : `<code>${escHtml(it.coord)}</code>`;
+            return `<tr>
+              <td><span class="badge ${it.level==='error'?'badge-err':'badge-warn'}">${it.level==='error'?'錯誤':'警告'}</span></td>
+              <td>${coordHtml}</td>
+              <td>${escHtml(it.rule)}</td>
+              <td>${escHtml(it.msg)}</td>
+            </tr>`;
+          }).join('');
+
+      detailEl.innerHTML = `
+        <h2>
+          <span>${escHtml(res.fileName)} <span class="muted">(${errs} 錯誤 / ${warns} 警告)</span></span>
+          ${specSelectHtml}
+        </h2>
+        ${printBanner}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th style="width:72px">等級</th><th style="width:120px">位置/座標</th><th style="width:150px">檢核項目</th><th>說明</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>`;
+
+      const sel = document.getElementById('manualSpecSelect');
+      if (sel) {
+        sel.onchange = () => {
+          const updated = validateExcelFile(res.fileName, res.wb, sel.value || null, res.rawFile);
+          valResults[activeValIdx] = updated;
+          renderValUI();
+        };
+      }
+      const btnSend = document.getElementById('btnQuickSendConv');
+      if (btnSend) {
+        btnSend.onclick = () => {
+          document.querySelector('.tab-btn[data-tab="converter"]').click();
+          processConverterWorkbook(res.fileName, res.wb);
+        };
+      }
+
+      // Preview section
+      if (res.fileType === 'xml') {
+        const lines = res.xmlText.split(/\r?\n/);
+        const htmlLines = lines.map((ln, idx) => `<span class="xml-line"><span class="xml-line-no">${idx+1}</span>${escHtml(ln)}</span>`).join('');
+        previewEl.innerHTML = `<h2>XML 原始碼預覽</h2><div class="xml-preview">${htmlLines}</div>`;
+      } else {
+        const errCoords = new Set(res.issues.filter(i => i.level==='error').map(i => i.coord));
+        const warnCoords = new Set(res.issues.filter(i => i.level==='warn').map(i => i.coord));
+        const maxRows = Math.min(res.grid.length, 150);
+        const maxCols = Math.min(Math.max(...res.grid.map(r => r.length), 1), 25);
+        let head = '<tr><th style="width:42px">#</th>';
+        for (let c = 0; c < maxCols; c++) head += `<th>${colLetter(c)}</th>`;
+        head += '</tr>';
+        let body = '';
+        for (let r = 0; r < maxRows; r++) {
+          body += `<tr><th style="text-align:center">${r+1}</th>`;
+          for (let c = 0; c < maxCols; c++) {
+            const coord = `${colLetter(c)}${r+1}`;
+            const cls = errCoords.has(coord) ? 'cell-err' : (warnCoords.has(coord) ? 'cell-warn' : '');
+            body += `<td id="cell-${coord}" class="${cls}">${visualizeWS((res.grid[r] && res.grid[r][c]) || '')}</td>`;
+          }
+          body += '</tr>';
+        }
+        previewEl.innerHTML = `
+          <h2>工作表預覽：${escHtml(res.sheetName)} <span class="muted">(最多顯示前 150 列；␣=半形空白、〿=全形空白、↵=換行)</span></h2>
+          <div class="table-wrap" style="max-height:420px"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+
+        detailEl.querySelectorAll('.coord-link').forEach(el => {
+          el.onclick = () => {
+            const target = document.getElementById('cell-' + el.dataset.coord);
+            if (target) {
+              target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+              target.classList.remove('cell-flash');
+              void target.offsetWidth;
+              target.classList.add('cell-flash');
+            }
+          };
+        });
+      }
+    }
+
+    async function handleValFiles(files) {
+      for (const file of files) {
+        const ext = file.name.split('.').pop().toLowerCase();
+        if (ext === 'xml') {
+          const txt = await file.text();
+          valResults.push(validateXmlFile(file.name, txt));
+        } else {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array', raw: false });
+          valResults.push(validateExcelFile(file.name, wb, null, file));
+        }
+      }
+      if (activeValIdx === -1 && valResults.length > 0) activeValIdx = 0;
+      renderValUI();
+    }
+
+    const valDrop = document.getElementById('valDropzone');
+    const valInput = document.getElementById('valFileInput');
+    valDrop.onclick = () => valInput.click();
+    valInput.onchange = e => { handleValFiles(e.target.files); valInput.value = ''; };
+    valDrop.ondragover = e => { e.preventDefault(); valDrop.classList.add('dragover'); };
+    valDrop.ondragleave = () => valDrop.classList.remove('dragover');
+    valDrop.ondrop = e => { e.preventDefault(); valDrop.classList.remove('dragover'); handleValFiles(e.dataTransfer.files); };
+
+    ['optStrictText','optCheckDict','optStrictDecimals'].forEach(id => {
+      document.getElementById(id).onchange = () => {
+        valResults = valResults.map(r => r.fileType === 'xml'
+          ? validateXmlFile(r.fileName, r.xmlText)
+          : validateExcelFile(r.fileName, r.wb, r.specKey, r.rawFile));
+        renderValUI();
+      };
+    });
+
+    document.getElementById('btnClearVal').onclick = () => { valResults = []; activeValIdx = -1; renderValUI(); };
+    document.getElementById('btnExportCsv').onclick = () => {
+      if (valResults.length === 0) return alert('尚無檢誤資料');
+      const lines = [['檔案名稱','範本/類型','等級','位置座標','檢核項目','說明']];
+      valResults.forEach(r => {
+        if (r.issues.length === 0) lines.push([r.fileName, r.specKey||'', '通過', '-', '-', '無錯誤']);
+        else r.issues.forEach(it => lines.push([r.fileName, r.specKey||'', it.level==='error'?'錯誤':'警告', it.coord, it.rule, it.msg]));
+      });
+      const csv = '\uFEFF' + lines.map(row => row.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(',')).join('\r\n');
+      downloadBlob(csv, 'text/csv;charset=utf-8;', '會計月報檢誤報告.csv');
+    };
+
+    // ===== 6. CONVERTER WORKSTATION (PRINT / XLS -> SBA XLS & XML) =====
+    let convSections = {}; // { MPALS: [...], MBALANCE: [...], MASSETS: [...], FNMWFUSEE: [...] }
+    let lastGeneratedXml = '';
+    let lastGeneratedXmlFiles = []; // [{ name, content }]
+
+    const SUBJECT_ALIASES = {
+      FNMWFUSEE: {
+        '攤銷電腦軟體': '5903'
+      }
+    };
+    const ASSET_NAME_TO_CODE = {
+      '土地': '1301',
+      '土地改良物': '1302',
+      '房屋及建築': '1303',
+      '機械及設備': '1304',
+      '交通及運輸設備': '1305',
+      '什項設備': '1306',
+      '租賃資產': '1307',
+      '租賃權益': '1307',
+      '租賃權益改良': '1308',
+      '生產性植物': '1310'
+    };
+
+    function lookupSubjectCode(dictKey, rawName, opts = {}) {
+      if (typeof opts === 'string') opts = { hintPrefix: opts };
+      const { hintPrefix = '', targetLen = 0, parentCode = '' } = opts;
+      const n = normName(rawName);
+      if (!n) return '';
+      if (customMap[dictKey + ':' + n]) return customMap[dictKey + ':' + n];
+      if (SUBJECT_ALIASES[dictKey] && SUBJECT_ALIASES[dictKey][n]) return SUBJECT_ALIASES[dictKey][n];
+      const candidates = REVERSE_DICT[dictKey] && REVERSE_DICT[dictKey][n];
+      if (!candidates || candidates.length === 0) return '';
+      if (candidates.length === 1) return candidates[0];
+
+      if (parentCode) {
+        const byParentAndLen = candidates.find(c => c.startsWith(parentCode) && c.length > parentCode.length && (!targetLen || c.length === targetLen));
+        if (byParentAndLen) return byParentAndLen;
+        const byParent = candidates.find(c => c.startsWith(parentCode) && c.length > parentCode.length);
+        if (byParent) return byParent;
+      }
+      if (hintPrefix && targetLen) {
+        const byBoth = candidates.find(c => c.startsWith(hintPrefix) && c.length === targetLen);
+        if (byBoth) return byBoth;
+      }
+      if (targetLen) {
+        const byLen = candidates.find(c => c.length === targetLen);
+        if (byLen) return byLen;
+      }
+      if (hintPrefix) {
+        const byHint = candidates.find(c => c.startsWith(hintPrefix));
+        if (byHint) return byHint;
+      }
+      return candidates[candidates.length - 1];
+    }
+
+    function autoExtractRocDate(grid) {
+      const txt = grid.slice(0, 6).flat().join(' ');
+      const m = txt.match(/中華民國\s*(\d{2,3})\s*年(?:度)?\s*(\d{1,2})\s*月/);
+      if (m) {
+        document.getElementById('cfgYear').value = m[1].padStart(3, '0');
+        document.getElementById('cfgMonth').value = m[2].padStart(2, '0');
+      }
+    }
+
+    function parsePrintMPALS(grid) {
+      autoExtractRocDate(grid);
+      const rows = [];
+      let headerStart = -1, startRow = 0;
+      for (let r = 0; r < Math.min(12, grid.length); r++) {
+        const c0 = normName(grid[r][0]);
+        if (/^科目名稱$|^科目$/.test(c0)) { headerStart = r; startRow = r + 1; break; }
+      }
+      // Advance startRow past sub-header rows (實際數 / 預算數 / 金額 / %)
+      while (startRow < Math.min(12, grid.length)) {
+        const c0 = normName(grid[startRow][0]);
+        if (c0 === '') startRow++;
+        else break;
+      }
+
+      // Dynamically detect column indices for 本年度法定預算數 / 本月份實際數 / 本月份預算數
+      let colBudgetYear = 1, colActualMon = 2, colBudgetMon = 3;
+      let monStartCol = -1;
+      for (let r = Math.max(0, headerStart); r < startRow; r++) {
+        grid[r].forEach((v, c) => {
+          const s = normName(v);
+          if (/法定預算|行政院核定/.test(s)) colBudgetYear = c;
+          if (/^本月份$/.test(s)) monStartCol = c;
+        });
+      }
+      if (monStartCol >= 0) {
+        for (let r = Math.max(0, headerStart); r < startRow; r++) {
+          for (let c = monStartCol; c < Math.min(grid[r].length, monStartCol + 4); c++) {
+            const s = normName(grid[r][c]);
+            if (/^實際數$/.test(s)) colActualMon = c;
+            if (/^預算數$/.test(s)) colBudgetMon = c;
+          }
+        }
+      }
+
+      let lastPrefix = '4';
+      for (let r = startRow; r < grid.length; r++) {
+        const rawName = String(grid[r][0] || '');
+        const name = rawName.trim();
+        const n = normName(name);
+        if (!n || /^科目名稱$|^科目$|備註|^\d+\./.test(n)) continue;
+        const bYear = parseNum(grid[r][colBudgetYear]);
+        const aMon = parseNum(grid[r][colActualMon]);
+        const bMon = parseNum(grid[r][colBudgetMon]);
+        if (bYear === null && aMon === null && bMon === null) continue;
+        if (/收入/.test(n) && !/費用|成本/.test(n)) lastPrefix = '4';
+        if (/成本|費用/.test(n)) lastPrefix = '5';
+        const indent = countIndent(rawName);
+        const targetLen = indent === 0 ? 2 : indent === 1 ? 4 : 6;
+        const code = lookupSubjectCode('MPALS', name, { hintPrefix: lastPrefix, targetLen });
+        rows.push({
+          name, code,
+          f1: (bYear || 0).toFixed(2),
+          f2: (bMon || 0).toFixed(2),
+          f3: (aMon || 0).toFixed(2)
+        });
+      }
+
+      // Synthesize level-1 totals '4' (收入 = 41 + 42) and '5' (成本與費用 = 51 + 52) if absent
+      const sumByCodes = (targetCodes) => {
+        let s1 = 0, s2 = 0, s3 = 0, found = false;
+        rows.forEach(r => {
+          if (targetCodes.includes(r.code)) {
+            found = true;
+            s1 += parseFloat(r.f1) || 0;
+            s2 += parseFloat(r.f2) || 0;
+            s3 += parseFloat(r.f3) || 0;
+          }
+        });
+        return found ? { f1: s1.toFixed(2), f2: s2.toFixed(2), f3: s3.toFixed(2) } : null;
+      };
+      if (!rows.some(r => r.code === '4')) {
+        const rev = sumByCodes(['41', '42']);
+        if (rev) {
+          const idx41 = rows.findIndex(r => r.code === '41');
+          rows.splice(idx41 >= 0 ? idx41 : 0, 0, { name: '收入', code: '4', ...rev });
+        }
+      }
+      if (!rows.some(r => r.code === '5')) {
+        const exp = sumByCodes(['51', '52']);
+        if (exp) {
+          const idx51 = rows.findIndex(r => r.code === '51');
+          rows.splice(idx51 >= 0 ? idx51 : rows.length, 0, { name: '成本與費用', code: '5', ...exp });
+        }
+      }
+      return rows;
+    }
+
+    function parsePrintMBALANCE(grid) {
+      autoExtractRocDate(grid);
+      const rows = [];
+      let startRow = 2;
+      for (let r = 0; r < Math.min(10, grid.length); r++) {
+        if (/^科目名稱$|^科目$/.test(normName(grid[r][0]))) { startRow = r + 1; break; }
+      }
+      const extractSide = (nameCol, valCol, sideHint) => {
+        let hint = sideHint;
+        const parentStack = {};
+        for (let r = startRow; r < grid.length; r++) {
+          const rawName = String(grid[r][nameCol] || '');
+          const name = rawName.trim();
+          const n = normName(name);
+          const rawVal = grid[r][valCol];
+          if (!n || /^合計$|^總計$|^科目名稱$|備註|^\d+\./.test(n)) continue;
+          if (/^淨值$/.test(n)) hint = '3';
+          if (rawVal === '' || rawVal === undefined) continue;
+          const amt = parseNum(rawVal);
+          if (amt === null) continue;
+          const indent = countIndent(rawName);
+          const targetLen = indent === 0 ? 1 : indent === 1 ? 2 : indent === 2 ? 4 : 6;
+          const parentCode = indent > 0 ? (parentStack[indent - 1] || '') : '';
+          const code = lookupSubjectCode('MBALANCE', name, { hintPrefix: hint, targetLen, parentCode });
+          if (code) parentStack[indent] = code;
+          rows.push({ name, code, f1: amt.toFixed(2) });
+        }
+      };
+      extractSide(0, 1, '1');
+      if (grid.some(r => r.length >= 5 && /負/.test(String(r[3] || '')))) {
+        extractSide(3, 4, '2');
+      }
+      return rows;
+    }
+
+    function parsePrintUSEE(grid) {
+      autoExtractRocDate(grid);
+      const rawEntries = [];
+      let colBudget = -1, colActual = 1;
+      let startRow = 0;
+      for (let r = 0; r < Math.min(10, grid.length); r++) {
+        grid[r].forEach((v, c) => {
+          const s = normName(v);
+          if (/法定預算/.test(s)) colBudget = c;
+          if (/本月份實際|本月份執行/.test(s)) colActual = c;
+        });
+        if (/用途別科目|科目名稱|科目/.test(normName(grid[r][0]))) startRow = r + 1;
+      }
+
+      const NON_USEE_PARENTS = new Set(['成本與費用', '業務成本與費用', '勞務成本', '試務成本', '業務外費用', '其他業務外費用', '雜項費用', '管理及總務費用', '業務費用', '研究發展及訓練費用']);
+      let baseIndent = null;
+      let lastL1 = '', lastL2 = '';
+
+      for (let r = startRow; r < grid.length; r++) {
+        const rawName = String(grid[r][0] || '');
+        const name = rawName.trim();
+        const n = normName(name);
+        if (!n || /^合計$|^總計$|用途別科目|科目名稱|備註|^\d+\./.test(n)) continue;
+        const bVal = colBudget >= 0 ? parseNum(grid[r][colBudget]) : 0;
+        const aVal = parseNum(grid[r][colActual]);
+        if (aVal === null && (colBudget < 0 || bVal === null)) continue;
+
+        const indent = countIndent(rawName);
+        if (NON_USEE_PARENTS.has(n)) {
+          lastL1 = '';
+          lastL2 = '';
+          continue;
+        }
+        if (baseIndent === null) baseIndent = indent;
+        const rel = indent - baseIndent;
+        const targetLen = rel <= 0 ? 1 : rel === 1 ? 2 : 4;
+
+        let code = '';
+        if (n === '其他') {
+          if (targetLen === 1) code = '9';
+          else if (targetLen === 2 && lastL1 === '9') code = '91';
+          else if (lastL2) code = lookupSubjectCode('FNMWFUSEE', name, { parentCode: lastL2, targetLen: 4 });
+        }
+        if (!code) {
+          const parentCode = targetLen === 4 ? lastL2 : (targetLen === 2 ? lastL1 : '');
+          code = lookupSubjectCode('FNMWFUSEE', name, { parentCode, targetLen });
+        }
+        if (!code && REVERSE_DICT.MPALS[n]) continue;
+
+        if (code) {
+          if (code.length === 1) { lastL1 = code; lastL2 = ''; }
+          else if (code.length === 2) { lastL2 = code; }
+        }
+
+        rawEntries.push({
+          name: (code && DICT.FNMWFUSEE[code]) ? DICT.FNMWFUSEE[code] : name,
+          code,
+          b: bVal || 0,
+          a: aVal || 0
+        });
+      }
+
+      // Aggregate by 科目編號 across cost centers (e.g. 試務成本 + 雜項費用)
+      const aggMap = new Map();
+      const unmappedRows = [];
+      rawEntries.forEach(item => {
+        if (!item.code) {
+          unmappedRows.push({ name: item.name, code: '', f1: item.b.toFixed(2), f2: item.a.toFixed(2) });
+          return;
+        }
+        if (!aggMap.has(item.code)) {
+          aggMap.set(item.code, { name: item.name, code: item.code, b: 0, a: 0 });
+        }
+        const acc = aggMap.get(item.code);
+        acc.b += item.b;
+        acc.a += item.a;
+      });
+      const rows = Array.from(aggMap.values()).map(x => ({
+        name: x.name, code: x.code, f1: x.b.toFixed(2), f2: x.a.toFixed(2)
+      }));
+      return rows.concat(unmappedRows);
+    }
+
+    function parsePrintMASSETS(grid) {
+      autoExtractRocDate(grid);
+      const rows = [];
+      let startRow = 0;
+      for (let r = 0; r < Math.min(12, grid.length); r++) {
+        if (/計畫.*名稱|科目.*名稱/.test(normName(grid[r][0]))) { startRow = r + 1; break; }
+      }
+      while (startRow < Math.min(12, grid.length)) {
+        if (normName(grid[startRow][0]) === '') startRow++;
+        else break;
+      }
+
+      let curPlanType = '1'; // 1=一般建築及設備計畫, 0=專案計畫
+      let curPlanKind = '2'; // 2=一次性項目 (default for type 1)
+      for (let r = startRow; r < grid.length; r++) {
+        const rawName = String(grid[r][0] || '');
+        const name = rawName.trim();
+        const n = normName(name);
+        if (!n || /^總計$|^合計$|備註|^\d+\./.test(n)) continue;
+        if (/一般建築及設備計畫/.test(n)) { curPlanType = '1'; curPlanKind = '2'; continue; }
+        if (/專案計畫/.test(n)) { curPlanType = '0'; curPlanKind = '1'; continue; }
+
+        const assetCode = ASSET_NAME_TO_CODE[n] || lookupSubjectCode('MBALANCE', name, { hintPrefix: '13', targetLen: 4 });
+        if (!assetCode && !VALID_ASSET_CODES.has(assetCode)) continue;
+
+        const prevRes = parseNum(grid[r][1]) || 0;
+        const statBud = parseNum(grid[r][2]) || 0;
+        const advAuth = parseNum(grid[r][3]) || 0;
+        const adjAmt  = parseNum(grid[r][4]) || 0;
+        const cumDist = parseNum(grid[r][6]) || 0;
+        const actual  = parseNum(grid[r][7]) || 0;
+        const payable = parseNum(grid[r][8]) || 0;
+        const reason  = String(grid[r][13] || '').trim();
+        const improve = String(grid[r][14] || '').trim();
+
+        rows.push({
+          name,
+          code: assetCode,
+          planType: curPlanType,
+          planKind: curPlanKind,
+          planYear: '',
+          planNo: '',
+          subPlan: '',
+          nature: '0',
+          prevRes: prevRes.toFixed(2),
+          statBud: statBud.toFixed(2),
+          advAuth: advAuth.toFixed(2),
+          adjAmt: adjAmt.toFixed(2),
+          cumDist: cumDist.toFixed(2),
+          actual: actual.toFixed(2),
+          payable: payable.toFixed(2),
+          reason,
+          improve,
+          note: ''
+        });
+      }
+      return rows;
+    }
+
+    function processConverterWorkbook(fileName, wb) {
+      wb.SheetNames.forEach(shName => {
+        const ws = wb.Sheets[shName];
+        const grid = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+        if (!grid || grid.length < 3) return;
+
+        // Case A: Already electronic template
+        if (SPECS[shName] && String(grid[0][0] || '').trim() === '區分碼') {
+          if (grid[1] && grid[1][3]) document.getElementById('cfgFund').value = String(grid[1][3]).trim();
+          if (SPECS[shName].row2Mode === 'YM' && grid[1]) {
+            if (grid[1][1]) document.getElementById('cfgYear').value = String(grid[1][1]).trim();
+            if (grid[1][5]) document.getElementById('cfgMonth').value = String(grid[1][5]).trim();
+          }
+          const rows = [];
+          for (let r = 3; r < grid.length; r++) {
+            if (String(grid[r][0] || '').trim() === 'ROWEND') break;
+            if (shName === 'MPALS') {
+              const code = String(grid[r][0] || '').trim();
+              rows.push({ name: DICT.MPALS[code] || code, code, f1: grid[r][2] || '0.00', f2: grid[r][1] || '0.00', f3: grid[r][3] || '0.00' });
+            } else if (shName === 'MBALANCE') {
+              const code = String(grid[r][0] || '').trim();
+              rows.push({ name: DICT.MBALANCE[code] || code, code, f1: grid[r][1] || '0.00' });
+            } else if (shName === 'FNMWFUSEE') {
+              const code = String(grid[r][1] || '').trim();
+              rows.push({ name: DICT.FNMWFUSEE[code] || code, code, f1: grid[r][0] || '0.00', f2: grid[r][2] || '0.00' });
+            } else if (shName === 'MASSETS') {
+              const code = String(grid[r][10] || '').trim();
+              rows.push({
+                name: DICT.MBALANCE[code] || code,
+                code,
+                adjAmt: grid[r][0] || '0.00',
+                advAuth: grid[r][1] || '0.00',
+                cumDist: grid[r][2] || '0.00',
+                statBud: grid[r][3] || '0.00',
+                planYear: String(grid[r][4] || '').trim(),
+                reason: String(grid[r][5] || '').trim(),
+                planType: String(grid[r][6] || '1').trim(),
+                planKind: String(grid[r][7] || '2').trim(),
+                planNo: String(grid[r][8] || '').trim(),
+                subPlan: String(grid[r][9] || '').trim(),
+                improve: String(grid[r][11] || '').trim(),
+                nature: String(grid[r][12] || '0').trim(),
+                note: String(grid[r][13] || '').trim(),
+                payable: grid[r][14] || '0.00',
+                actual: grid[r][15] || '0.00',
+                prevRes: grid[r][16] || '0.00'
+              });
+            }
+          }
+          if (rows.length > 0) convSections[shName] = rows;
+          return;
+        }
+
+        // Case B: Print report sheets
+        const topText = grid.slice(0, 5).flat().join(' ');
+        if (/收支餘絀/.test(shName) || /收支餘絀表/.test(topText)) {
+          const rows = parsePrintMPALS(grid);
+          if (rows.length > 0) convSections.MPALS = rows;
+        } else if (/平衡表/.test(shName) || /平衡表/.test(topText)) {
+          const rows = parsePrintMBALANCE(grid);
+          if (rows.length > 0) convSections.MBALANCE = rows;
+        } else if (/購建固定資產/.test(shName) || /購建固定資產/.test(topText)) {
+          const rows = parsePrintMASSETS(grid);
+          if (rows.length > 0) convSections.MASSETS = rows;
+        } else if (/用途別/.test(shName) || /用途別明細表/.test(topText)) {
+          const rows = parsePrintUSEE(grid);
+          if (rows.length > 0) convSections.FNMWFUSEE = rows;
+        }
+      });
+      renderConverterTables();
+    }
+
+    function getCommonConfig() {
+      const gov = document.getElementById('cfgGov').value;
+      const area = document.getElementById('cfgArea').value.trim();
+      const kind = document.getElementById('cfgKind').value;
+      const div = document.getElementById('cfgDiv').value.trim() || 'A';
+      const y = document.getElementById('cfgYear').value.trim().padStart(3, '0');
+      const m = document.getElementById('cfgMonth').value.trim().padStart(2, '0');
+      const ymd = y + m + lastDayOfRocMonth(y, m);
+      const fund = document.getElementById('cfgFund').value.trim();
+      return { gov, area, kind, div, y, m, ymd, fund };
+    }
+
+    function buildSbaXlsWorkbook(secKey) {
+      const spec = SPECS[secKey];
+      const rows = (convSections[secKey] || []).filter(r => r.code);
+      const cfg = getCommonConfig();
+      const aoa = [
+        ['區分碼', cfg.div, '資料別', spec.dataType],
+        ['年度', cfg.y, '基金', cfg.fund, '月份', cfg.m],
+        spec.headers
+      ];
+      rows.forEach(r => {
+        if (secKey === 'MPALS') {
+          aoa.push([r.code, r.f2, r.f1, r.f3]);
+        } else if (secKey === 'MBALANCE') {
+          aoa.push([r.code, r.f1]);
+        } else if (secKey === 'FNMWFUSEE') {
+          aoa.push([r.f1, r.code, r.f2]);
+        } else if (secKey === 'MASSETS') {
+          aoa.push([
+            r.adjAmt, r.advAuth, r.cumDist, r.statBud, r.planYear, r.reason,
+            r.planType, r.planKind, r.planNo, r.subPlan, r.code, r.improve,
+            r.nature, r.note, r.payable, r.actual, r.prevRes
+          ]);
+        }
+      });
+      aoa.push(['ROWEND']);
+
+      const ws = {};
+      let maxC = 0;
+      aoa.forEach((row, r) => {
+        row.forEach((val, c) => {
+          if (c > maxC) maxC = c;
+          const str = String(val ?? '');
+          if (str !== '') {
+            ws[XLSX.utils.encode_cell({ r, c })] = { v: str, t: 's' };
+          }
+        });
+      });
+      ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: maxC } });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, spec.sheet);
+      return wb;
+    }
+
+    function buildSbaSingleXml(secKey) {
+      const spec = SPECS[secKey];
+      const rows = (convSections[secKey] || []).filter(r => r.code);
+      const cfg = getCommonConfig();
+      const xmlTag = (name, val) => val === '' ? `      <${name}/>` : `      <${name}>${escXml(val)}</${name}>`;
+      const lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '',
+        '<NBA_ROOT>',
+        '  <DEFINE>',
+        `    <區分碼>${escXml(cfg.div)}</區分碼>`,
+        `    <資料別>${escXml(spec.dataType)}</資料別>`,
+        '  </DEFINE>',
+        '  <COMMON>',
+        `    <年度>${escXml(cfg.y)}</年度>`,
+        `    <月份>${escXml(cfg.m)}</月份>`,
+        `    <基金>${escXml(cfg.fund)}</基金>`,
+        '  </COMMON>',
+        `  <${secKey}>`
+      ];
+      rows.forEach(r => {
+        lines.push('    <ROW>');
+        if (secKey === 'MPALS') {
+          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
+          lines.push(`      <本月份預算數>${escXml(r.f2)}</本月份預算數>`);
+          lines.push(`      <本年度法定預算數>${escXml(r.f1)}</本年度法定預算數>`);
+          lines.push(`      <本月份實際數>${escXml(r.f3)}</本月份實際數>`);
+        } else if (secKey === 'MBALANCE') {
+          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
+          lines.push(`      <金額>${escXml(r.f1)}</金額>`);
+        } else if (secKey === 'FNMWFUSEE') {
+          lines.push(`      <法定預算數>${escXml(r.f1)}</法定預算數>`);
+          lines.push(`      <科目編號>${escXml(r.code)}</科目編號>`);
+          lines.push(`      <本月份執行數>${escXml(r.f2)}</本月份執行數>`);
+        } else if (secKey === 'MASSETS') {
+          lines.push(xmlTag('調整數', r.adjAmt));
+          lines.push(xmlTag('奉准先行辦理數', r.advAuth));
+          lines.push(xmlTag('累計預算分配數', r.cumDist));
+          lines.push(xmlTag('本年度法定預算數', r.statBud));
+          lines.push(xmlTag('計畫年度', r.planYear));
+          lines.push(xmlTag('差異或落後原因', r.reason));
+          lines.push(xmlTag('計畫類型', r.planType));
+          lines.push(xmlTag('計畫種類', r.planKind));
+          lines.push(xmlTag('計畫編號', r.planNo));
+          lines.push(xmlTag('分支計畫', r.subPlan));
+          lines.push(xmlTag('資產科目', r.code));
+          lines.push(xmlTag('改進措施', r.improve));
+          lines.push(xmlTag('科目性質', r.nature));
+          lines.push(xmlTag('備註', r.note));
+          lines.push(xmlTag('應付未付數', r.payable));
+          lines.push(xmlTag('實支數', r.actual));
+          lines.push(xmlTag('以前年度保留數', r.prevRes));
+        }
+        lines.push('    </ROW>');
+      });
+      lines.push(`  </${secKey}>`);
+      lines.push('</NBA_ROOT>');
+      return lines.join('\n');
+    }
+
+    function buildApiBatchXml() {
+      const cfg = getCommonConfig();
+      const lines = [
+        '<?xml version="1.0" encoding="utf-8" standalone="no" ?>',
+        '<NBA_ROOT>',
+        '  <COMMON>',
+        `    <政府別>${escXml(cfg.gov)}</政府別>`,
+        `    <行政區域別>${escXml(cfg.area)}</行政區域別>`,
+        `    <基金種類>${escXml(cfg.kind)}</基金種類>`,
+        `    <區分碼>${escXml(cfg.div)}</區分碼>`,
+        `    <年月日>${escXml(cfg.ymd)}</年月日>`,
+        `    <基金>${escXml(cfg.fund)}</基金>`,
+        '  </COMMON>'
+      ];
+      if (convSections.MPALS) {
+        lines.push('  <MPALS>');
+        convSections.MPALS.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
+          lines.push(`      <本年度法定預算數>${escXml(r.f1)}</本年度法定預算數>`);
+          lines.push(`      <本月份預算數>${escXml(r.f2)}</本月份預算數>`);
+          lines.push(`      <本月份實際數>${escXml(r.f3)}</本月份實際數>`);
+          lines.push('    </ROW>');
+        });
+        lines.push('  </MPALS>');
+      }
+      if (convSections.MBALANCE) {
+        lines.push('  <MBALANCE>');
+        convSections.MBALANCE.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
+          lines.push(`      <金額>${escXml(r.f1)}</金額>`);
+          lines.push('    </ROW>');
+        });
+        lines.push('  </MBALANCE>');
+      }
+      if (convSections.MASSETS) {
+        lines.push('  <MASSETS>');
+        convSections.MASSETS.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          lines.push(`      <計畫類型>${escXml(r.planType)}</計畫類型>`);
+          lines.push(`      <計畫種類>${escXml(r.planKind)}</計畫種類>`);
+          lines.push(`      <計畫年度>${escXml(r.planYear)}</計畫年度>`);
+          lines.push(`      <計畫編號>${escXml(r.planNo)}</計畫編號>`);
+          lines.push(`      <分支計畫>${escXml(r.subPlan)}</分支計畫>`);
+          lines.push(`      <資產科目>${escXml(r.code)}</資產科目>`);
+          lines.push(`      <科目性質>${escXml(r.nature)}</科目性質>`);
+          lines.push(`      <以前年度保留數>${escXml(r.prevRes)}</以前年度保留數>`);
+          lines.push(`      <本年度法定預算數>${escXml(r.statBud)}</本年度法定預算數>`);
+          lines.push(`      <奉准先行辦理數>${escXml(r.advAuth)}</奉准先行辦理數>`);
+          lines.push(`      <調整數>${escXml(r.adjAmt)}</調整數>`);
+          lines.push(`      <累計預算分配數>${escXml(r.cumDist)}</累計預算分配數>`);
+          lines.push(`      <實支數>${escXml(r.actual)}</實支數>`);
+          lines.push(`      <應付未付數>${escXml(r.payable)}</應付未付數>`);
+          lines.push(`      <差異或落後原因>${escXml(r.reason)}</差異或落後原因>`);
+          lines.push(`      <改進措施>${escXml(r.improve)}</改進措施>`);
+          lines.push(`      <備註>${escXml(r.note)}</備註>`);
+          lines.push('    </ROW>');
+        });
+        lines.push('  </MASSETS>');
+      }
+      if (convSections.FNMWFUSEE) {
+        lines.push('  <FNMWFUSEE>');
+        convSections.FNMWFUSEE.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          lines.push(`      <科目編號>${escXml(r.code)}</科目編號>`);
+          lines.push(`      <法定預算數>${escXml(r.f1)}</法定預算數>`);
+          lines.push(`      <本月份執行數>${escXml(r.f2)}</本月份執行數>`);
+          lines.push('    </ROW>');
+        });
+        lines.push('  </FNMWFUSEE>');
+      }
+      lines.push('</NBA_ROOT>');
+      return lines.join('\n');
+    }
+
+    function downloadSbaXls(secKey) {
+      const cfg = getCommonConfig();
+      const wb = buildSbaXlsWorkbook(secKey);
+      const out = XLSX.write(wb, { bookType: 'biff8', type: 'array' });
+      downloadBlob(out, 'application/vnd.ms-excel', `${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[secKey].dataType}.xls`);
+    }
+
+    function renderConverterTables() {
+      const keys = Object.keys(convSections);
+      const card = document.getElementById('convQueueCard');
+      const container = document.getElementById('convTablesContainer');
+      document.getElementById('btnDownloadXls').disabled = keys.length === 0;
+      if (keys.length === 0) { card.style.display = 'none'; return; }
+      card.style.display = 'block';
+
+      let totalRows = 0, unmapped = 0;
+      let html = '';
+      keys.forEach(k => {
+        const rows = convSections[k];
+        totalRows += rows.length;
+        unmapped += rows.filter(r => !r.code).length;
+        const cols = k === 'MPALS'
+          ? ['本年度法定預算數', '本月份預算數', '本月份實際數']
+          : k === 'MBALANCE' ? ['金額']
+          : k === 'MASSETS' ? ['計畫類型/種類', '以前年度保留數', '本年度法定預算數', '調整數', '累計預算分配數', '實支數', '應付未付數']
+          : ['法定預算數', '本月份執行數'];
+        html += `<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px;flex-wrap:wrap;gap:8px">
+          <h3 style="margin:0;font-size:14px">${k}（${SPECS[k].dataType}・共 ${rows.length} 筆）</h3>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-sm btn-dl-xls-one" data-sec="${k}">下載 SBA .xls</button>
+            <button class="btn btn-sm btn-dl-xml-one" data-sec="${k}">下載 SBA .xml</button>
+          </div>
+        </div>`;
+        html += `<div class="table-wrap" style="max-height:280px"><table><thead><tr><th style="width:130px">對應代碼 (可修改)</th><th>來源中文科目</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+        rows.forEach((r, idx) => {
+          const vals = k === 'MPALS' ? [r.f1, r.f2, r.f3]
+            : k === 'MBALANCE' ? [r.f1]
+            : k === 'MASSETS' ? [`類型${r.planType}/種類${r.planKind}`, r.prevRes, r.statBud, r.adjAmt, r.cumDist, r.actual, r.payable]
+            : [r.f1, r.f2];
+          html += `<tr>
+            <td><input class="code-input ${r.code ? '' : 'unmapped'}" data-sec="${k}" data-idx="${idx}" value="${escHtml(r.code)}" placeholder="請輸入代碼" /></td>
+            <td>${escHtml(r.name)}</td>
+            ${vals.map(v => `<td style="text-align:right;font-family:monospace">${escHtml(v)}</td>`).join('')}
+          </tr>`;
+        });
+        html += `</tbody></table></div>`;
+      });
+      document.getElementById('convStats').textContent = `共 ${keys.length} 張報表 / ${totalRows} 筆資料（未配對：${unmapped} 筆）`;
+      container.innerHTML = html;
+
+      container.querySelectorAll('.code-input').forEach(inp => {
+        inp.onchange = () => {
+          const sec = inp.dataset.sec, idx = Number(inp.dataset.idx);
+          const val = inp.value.trim();
+          convSections[sec][idx].code = val;
+          inp.classList.toggle('unmapped', !val);
+          if (val) {
+            customMap[sec + ':' + normName(convSections[sec][idx].name)] = val;
+            saveCustomMap();
+          }
+        };
+      });
+      container.querySelectorAll('.btn-dl-xls-one').forEach(btn => {
+        btn.onclick = () => downloadSbaXls(btn.dataset.sec);
+      });
+      container.querySelectorAll('.btn-dl-xml-one').forEach(btn => {
+        btn.onclick = () => {
+          const sec = btn.dataset.sec;
+          const cfg = getCommonConfig();
+          downloadBlob(buildSbaSingleXml(sec), 'application/xml;charset=utf-8', `${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[sec].dataType}.xml`);
+        };
+      });
+    }
+
+    document.getElementById('btnGenXml').onclick = () => {
+      const keys = Object.keys(convSections);
+      if (keys.length === 0) return alert('請先上傳欲轉換的報表檔案');
+      const mode = document.getElementById('cfgXmlMode').value;
+      const cfg = getCommonConfig();
+      if (mode === 'sba') {
+        lastGeneratedXmlFiles = keys.map(k => ({
+          name: `${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[k].dataType}.xml`,
+          content: buildSbaSingleXml(k)
+        }));
+        lastGeneratedXml = lastGeneratedXmlFiles.map(f => `<!-- ===== ${f.name} ===== -->\n${f.content}`).join('\n\n');
+      } else {
+        const xml = buildApiBatchXml();
+        lastGeneratedXml = xml;
+        lastGeneratedXmlFiles = [{ name: `${cfg.fund}_${cfg.y}${cfg.m}_NBA_ROOT.xml`, content: xml }];
+      }
+      document.getElementById('convXmlCard').style.display = 'block';
+      document.getElementById('convXmlPreview').textContent = lastGeneratedXml;
+      document.getElementById('btnDownloadXml').disabled = false;
+      document.getElementById('btnSendXmlToVal').disabled = false;
+    };
+
+    document.getElementById('btnDownloadXml').onclick = () => {
+      if (lastGeneratedXmlFiles.length === 0) return;
+      lastGeneratedXmlFiles.forEach((f, idx) => {
+        setTimeout(() => downloadBlob(f.content, 'application/xml;charset=utf-8', f.name), idx * 150);
+      });
+    };
+
+    document.getElementById('btnDownloadXls').onclick = () => {
+      const keys = Object.keys(convSections);
+      if (keys.length === 0) return;
+      keys.forEach((k, idx) => setTimeout(() => downloadSbaXls(k), idx * 180));
+    };
+
+    document.getElementById('btnSendXmlToVal').onclick = () => {
+      const keys = Object.keys(convSections);
+      if (lastGeneratedXmlFiles.length === 0 && keys.length === 0) return;
+      const cfg = getCommonConfig();
+      lastGeneratedXmlFiles.forEach(f => {
+        valResults.push(validateXmlFile(f.name, f.content));
+      });
+      keys.forEach(k => {
+        const wb = buildSbaXlsWorkbook(k);
+        const bytes = XLSX.write(wb, { bookType: 'biff8', type: 'array' });
+        const rtWb = XLSX.read(bytes, { type: 'array', raw: false });
+        valResults.push(validateExcelFile(`${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[k].dataType}.xls`, rtWb));
+      });
+      activeValIdx = valResults.length - 1;
+      document.querySelector('.tab-btn[data-tab="validator"]').click();
+      renderValUI();
+    };
+
+    const convDrop = document.getElementById('convDropzone');
+    const convInput = document.getElementById('convFileInput');
+    convDrop.onclick = () => convInput.click();
+    convInput.onchange = async e => {
+      for (const f of e.target.files) {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', raw: false });
+        processConverterWorkbook(f.name, wb);
+      }
+      convInput.value = '';
+    };
+    convDrop.ondragover = e => { e.preventDefault(); convDrop.classList.add('dragover'); };
+    convDrop.ondragleave = () => convDrop.classList.remove('dragover');
+    convDrop.ondrop = async e => {
+      e.preventDefault(); convDrop.classList.remove('dragover');
+      for (const f of e.dataTransfer.files) {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', raw: false });
+        processConverterWorkbook(f.name, wb);
+      }
+    };
+
+    document.getElementById('btnClearConv').onclick = () => {
+      convSections = {};
+      lastGeneratedXml = '';
+      lastGeneratedXmlFiles = [];
+      document.getElementById('convQueueCard').style.display = 'none';
+      document.getElementById('convXmlCard').style.display = 'none';
+      document.getElementById('btnDownloadXml').disabled = true;
+      document.getElementById('btnDownloadXls').disabled = true;
+      document.getElementById('btnSendXmlToVal').disabled = true;
+    };
+
+    document.getElementById('btnExportMap').onclick = () => {
+      downloadBlob(JSON.stringify(customMap, null, 2), 'application/json', '自訂科目對照表.json');
+    };
+    document.getElementById('importMapInput').onchange = async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        customMap = { ...customMap, ...data };
+        saveCustomMap();
+        alert('匯入成功！');
+      } catch { alert('JSON 格式錯誤'); }
+      e.target.value = '';
+    };
+
+    // ===== 7. DICTIONARY LOOKUP =====
+    function renderDict() {
+      const key = document.getElementById('dictType').value;
+      const q = document.getElementById('dictSearch').value.trim().toLowerCase();
+      const entries = Object.entries(DICT[key]).filter(([c, n]) => !q || c.toLowerCase().includes(q) || n.toLowerCase().includes(q));
+      const tbody = document.getElementById('dictTableBody');
+      tbody.innerHTML = entries.map(([c, n]) => {
+        const lvl = c.length <= 1 ? '第1級' : c.length === 2 ? '第2級' : c.length === 4 ? '第3級' : '第4級';
+        return `<tr>
+          <td><code>${escHtml(c)}</code></td>
+          <td>${escHtml(n)}</td>
+          <td>${lvl}</td>
+          <td><button class="btn btn-sm btn-copy-code" data-code="${escHtml(c)}">複製</button></td>
+        </tr>`;
+      }).join('');
+    }
+    document.getElementById('dictTableBody').addEventListener('click', e => {
+      const btn = e.target.closest('.btn-copy-code');
+      if (btn) navigator.clipboard.writeText(btn.dataset.code);
+    });
+    document.getElementById('dictType').onchange = renderDict;
+    document.getElementById('dictSearch').oninput = renderDict;
+    document.getElementById('btnExportDictJson').onclick = () => {
+      const key = document.getElementById('dictType').value;
+      downloadBlob(JSON.stringify(DICT[key], null, 2), 'application/json', `作業基金標準科目_${key}.json`);
+    };
+    renderDict();
+  </script>
+</body>
+</html>
