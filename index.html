@@ -1249,58 +1249,53 @@
     };
 
     // ===== 6. CONVERTER WORKSTATION (PRINT / XLS -> SBA XLS & XML) =====
-    let convSections = {}; // { MPALS: [...], MBALANCE: [...], MASSETS: [...], FNMWFUSEE: [...] }
+    let convSections = {}; // { MPALS: [...], MBALANCE: [...], FNMWFUSEE: [...], MASSETS: [...] }
     let lastGeneratedXml = '';
-    let lastGeneratedXmlFiles = []; // [{ name, content }]
+    let lastGeneratedXmlMap = {};
 
     const SUBJECT_ALIASES = {
-      FNMWFUSEE: {
-        '攤銷電腦軟體': '5903'
+      FNMWFUSEE: { '攤銷電腦軟體': '5903' },
+      MASSETS: {
+        '土地': '1301', '土地改良物': '1302', '房屋及建築': '1303',
+        '機械及設備': '1304', '交通及運輸設備': '1305', '什項設備': '1306',
+        '租賃資產': '1307', '租賃權益': '1307', '租賃權益改良': '1308', '生產性植物': '1310'
       }
-    };
-    const ASSET_NAME_TO_CODE = {
-      '土地': '1301',
-      '土地改良物': '1302',
-      '房屋及建築': '1303',
-      '機械及設備': '1304',
-      '交通及運輸設備': '1305',
-      '什項設備': '1306',
-      '租賃資產': '1307',
-      '租賃權益': '1307',
-      '租賃權益改良': '1308',
-      '生產性植物': '1310'
     };
 
     function lookupSubjectCode(dictKey, rawName, opts = {}) {
-      if (typeof opts === 'string') opts = { hintPrefix: opts };
-      const { hintPrefix = '', targetLen = 0, parentCode = '' } = opts;
+      const { hintPrefix = '', targetLen = 0, parentCode = '' } = typeof opts === 'string' ? { hintPrefix: opts } : opts;
       const n = normName(rawName);
       if (!n) return '';
       if (customMap[dictKey + ':' + n]) return customMap[dictKey + ':' + n];
       if (SUBJECT_ALIASES[dictKey] && SUBJECT_ALIASES[dictKey][n]) return SUBJECT_ALIASES[dictKey][n];
-      const candidates = REVERSE_DICT[dictKey] && REVERSE_DICT[dictKey][n];
-      if (!candidates || candidates.length === 0) return '';
+      const candidates = (REVERSE_DICT[dictKey] && REVERSE_DICT[dictKey][n]) || [];
+      if (candidates.length === 0) return '';
       if (candidates.length === 1) return candidates[0];
 
+      if (parentCode && targetLen) {
+        const m = candidates.find(c => c.startsWith(parentCode) && c.length === targetLen);
+        if (m) return m;
+      }
       if (parentCode) {
-        const byParentAndLen = candidates.find(c => c.startsWith(parentCode) && c.length > parentCode.length && (!targetLen || c.length === targetLen));
-        if (byParentAndLen) return byParentAndLen;
-        const byParent = candidates.find(c => c.startsWith(parentCode) && c.length > parentCode.length);
-        if (byParent) return byParent;
+        const children = candidates.filter(c => c.startsWith(parentCode) && c.length > parentCode.length);
+        if (children.length > 0) {
+          children.sort((a, b) => a.length - b.length);
+          return children[0];
+        }
       }
       if (hintPrefix && targetLen) {
-        const byBoth = candidates.find(c => c.startsWith(hintPrefix) && c.length === targetLen);
-        if (byBoth) return byBoth;
+        const m = candidates.find(c => c.startsWith(hintPrefix) && c.length === targetLen);
+        if (m) return m;
       }
       if (targetLen) {
-        const byLen = candidates.find(c => c.length === targetLen);
-        if (byLen) return byLen;
+        const m = candidates.find(c => c.length === targetLen);
+        if (m) return m;
       }
       if (hintPrefix) {
-        const byHint = candidates.find(c => c.startsWith(hintPrefix));
-        if (byHint) return byHint;
+        const m = candidates.find(c => c.startsWith(hintPrefix));
+        if (m) return m;
       }
-      return candidates[candidates.length - 1];
+      return candidates[0];
     }
 
     function autoExtractRocDate(grid) {
@@ -1315,22 +1310,16 @@
     function parsePrintMPALS(grid) {
       autoExtractRocDate(grid);
       const rows = [];
-      let headerStart = -1, startRow = 0;
+      let headerRow = -1;
       for (let r = 0; r < Math.min(12, grid.length); r++) {
-        const c0 = normName(grid[r][0]);
-        if (/^科目名稱$|^科目$/.test(c0)) { headerStart = r; startRow = r + 1; break; }
+        if (/^科目名稱$|^科目$/.test(normName(grid[r][0]))) { headerRow = r; break; }
       }
-      // Advance startRow past sub-header rows (實際數 / 預算數 / 金額 / %)
-      while (startRow < Math.min(12, grid.length)) {
-        const c0 = normName(grid[startRow][0]);
-        if (c0 === '') startRow++;
-        else break;
-      }
+      let startRow = headerRow >= 0 ? headerRow + 1 : 0;
+      while (startRow < grid.length && normName(grid[startRow][0]) === '') startRow++;
 
-      // Dynamically detect column indices for 本年度法定預算數 / 本月份實際數 / 本月份預算數
       let colBudgetYear = 1, colActualMon = 2, colBudgetMon = 3;
       let monStartCol = -1;
-      for (let r = Math.max(0, headerStart); r < startRow; r++) {
+      for (let r = 0; r < startRow; r++) {
         grid[r].forEach((v, c) => {
           const s = normName(v);
           if (/法定預算|行政院核定/.test(s)) colBudgetYear = c;
@@ -1338,8 +1327,8 @@
         });
       }
       if (monStartCol >= 0) {
-        for (let r = Math.max(0, headerStart); r < startRow; r++) {
-          for (let c = monStartCol; c < Math.min(grid[r].length, monStartCol + 4); c++) {
+        for (let r = 0; r < startRow; r++) {
+          for (let c = monStartCol; c < Math.min(monStartCol + 4, (grid[r] || []).length); c++) {
             const s = normName(grid[r][c]);
             if (/^實際數$/.test(s)) colActualMon = c;
             if (/^預算數$/.test(s)) colBudgetMon = c;
@@ -1351,14 +1340,14 @@
       for (let r = startRow; r < grid.length; r++) {
         const rawName = String(grid[r][0] || '');
         const name = rawName.trim();
-        const n = normName(name);
-        if (!n || /^科目名稱$|^科目$|備註|^\d+\./.test(n)) continue;
+        const nName = normName(name);
+        if (!nName || /^\d+\./.test(nName) || /備註|^科目名稱$|^科目$/.test(nName)) continue;
         const bYear = parseNum(grid[r][colBudgetYear]);
         const aMon = parseNum(grid[r][colActualMon]);
         const bMon = parseNum(grid[r][colBudgetMon]);
         if (bYear === null && aMon === null && bMon === null) continue;
-        if (/收入/.test(n) && !/費用|成本/.test(n)) lastPrefix = '4';
-        if (/成本|費用/.test(n)) lastPrefix = '5';
+        if (/收入/.test(nName) && !/費用|成本/.test(nName)) lastPrefix = '4';
+        if (/成本|費用/.test(nName)) lastPrefix = '5';
         const indent = countIndent(rawName);
         const targetLen = indent === 0 ? 2 : indent === 1 ? 4 : 6;
         const code = lookupSubjectCode('MPALS', name, { hintPrefix: lastPrefix, targetLen });
@@ -1370,32 +1359,29 @@
         });
       }
 
-      // Synthesize level-1 totals '4' (收入 = 41 + 42) and '5' (成本與費用 = 51 + 52) if absent
-      const sumByCodes = (targetCodes) => {
-        let s1 = 0, s2 = 0, s3 = 0, found = false;
-        rows.forEach(r => {
-          if (targetCodes.includes(r.code)) {
-            found = true;
-            s1 += parseFloat(r.f1) || 0;
-            s2 += parseFloat(r.f2) || 0;
-            s3 += parseFloat(r.f3) || 0;
-          }
+      const byCode = {};
+      rows.forEach(r => { if (r.code) byCode[r.code] = r; });
+      if (!byCode['4'] && (byCode['41'] || byCode['42'])) {
+        const r41 = byCode['41'] || { f1: 0, f2: 0, f3: 0 };
+        const r42 = byCode['42'] || { f1: 0, f2: 0, f3: 0 };
+        const idx41 = rows.findIndex(r => r.code === '41');
+        rows.splice(idx41 >= 0 ? idx41 : 0, 0, {
+          name: '收入', code: '4',
+          f1: (Number(r41.f1) + Number(r42.f1)).toFixed(2),
+          f2: (Number(r41.f2) + Number(r42.f2)).toFixed(2),
+          f3: (Number(r41.f3) + Number(r42.f3)).toFixed(2)
         });
-        return found ? { f1: s1.toFixed(2), f2: s2.toFixed(2), f3: s3.toFixed(2) } : null;
-      };
-      if (!rows.some(r => r.code === '4')) {
-        const rev = sumByCodes(['41', '42']);
-        if (rev) {
-          const idx41 = rows.findIndex(r => r.code === '41');
-          rows.splice(idx41 >= 0 ? idx41 : 0, 0, { name: '收入', code: '4', ...rev });
-        }
       }
-      if (!rows.some(r => r.code === '5')) {
-        const exp = sumByCodes(['51', '52']);
-        if (exp) {
-          const idx51 = rows.findIndex(r => r.code === '51');
-          rows.splice(idx51 >= 0 ? idx51 : rows.length, 0, { name: '成本與費用', code: '5', ...exp });
-        }
+      if (!byCode['5'] && (byCode['51'] || byCode['52'])) {
+        const r51 = byCode['51'] || { f1: 0, f2: 0, f3: 0 };
+        const r52 = byCode['52'] || { f1: 0, f2: 0, f3: 0 };
+        const idx51 = rows.findIndex(r => r.code === '51');
+        rows.splice(idx51 >= 0 ? idx51 : rows.length, 0, {
+          name: '成本與費用', code: '5',
+          f1: (Number(r51.f1) + Number(r52.f1)).toFixed(2),
+          f2: (Number(r51.f2) + Number(r52.f2)).toFixed(2),
+          f3: (Number(r51.f3) + Number(r52.f3)).toFixed(2)
+        });
       }
       return rows;
     }
@@ -1413,23 +1399,28 @@
         for (let r = startRow; r < grid.length; r++) {
           const rawName = String(grid[r][nameCol] || '');
           const name = rawName.trim();
-          const n = normName(name);
+          const nName = normName(name);
           const rawVal = grid[r][valCol];
-          if (!n || /^合計$|^總計$|^科目名稱$|備註|^\d+\./.test(n)) continue;
-          if (/^淨值$/.test(n)) hint = '3';
-          if (rawVal === '' || rawVal === undefined) continue;
+          if (!nName || /^合計$|^總計$|^科目名稱$|備註|^\d+\./.test(nName)) continue;
+          if (nName === '淨值') hint = '3';
           const amt = parseNum(rawVal);
           if (amt === null) continue;
           const indent = countIndent(rawName);
           const targetLen = indent === 0 ? 1 : indent === 1 ? 2 : indent === 2 ? 4 : 6;
-          const parentCode = indent > 0 ? (parentStack[indent - 1] || '') : '';
+          let parentCode = '';
+          for (let i = indent - 1; i >= 0; i--) {
+            if (parentStack[i]) { parentCode = parentStack[i]; break; }
+          }
           const code = lookupSubjectCode('MBALANCE', name, { hintPrefix: hint, targetLen, parentCode });
-          if (code) parentStack[indent] = code;
+          if (code) {
+            parentStack[indent] = code;
+            Object.keys(parentStack).forEach(k => { if (Number(k) > indent) delete parentStack[k]; });
+          }
           rows.push({ name, code, f1: amt.toFixed(2) });
         }
       };
       extractSide(0, 1, '1');
-      if (grid.some(r => r.length >= 5 && /負/.test(String(r[3] || '')))) {
+      if (grid.some(r => r.length >= 5 && /負/.test(String(r[3]||'')))) {
         extractSide(3, 4, '2');
       }
       return rows;
@@ -1437,7 +1428,6 @@
 
     function parsePrintUSEE(grid) {
       autoExtractRocDate(grid);
-      const rawEntries = [];
       let colBudget = -1, colActual = 1;
       let startRow = 0;
       for (let r = 0; r < Math.min(10, grid.length); r++) {
@@ -1446,76 +1436,74 @@
           if (/法定預算/.test(s)) colBudget = c;
           if (/本月份實際|本月份執行/.test(s)) colActual = c;
         });
-        if (/用途別科目|科目名稱|科目/.test(normName(grid[r][0]))) startRow = r + 1;
+        if (/用途別科目|科目/.test(normName(grid[r][0]))) startRow = r + 1;
       }
 
-      const NON_USEE_PARENTS = new Set(['成本與費用', '業務成本與費用', '勞務成本', '試務成本', '業務外費用', '其他業務外費用', '雜項費用', '管理及總務費用', '業務費用', '研究發展及訓練費用']);
+      const skipNames = new Set(['成本與費用', '業務成本與費用', '勞務成本', '試務成本', '業務外費用', '其他業務外費用', '雜項費用', '合計', '總計']);
+      const rawRows = [];
       let baseIndent = null;
-      let lastL1 = '', lastL2 = '';
+      let parent1 = '';
+      let parent2 = '';
 
       for (let r = startRow; r < grid.length; r++) {
         const rawName = String(grid[r][0] || '');
         const name = rawName.trim();
-        const n = normName(name);
-        if (!n || /^合計$|^總計$|用途別科目|科目名稱|備註|^\d+\./.test(n)) continue;
+        const nName = normName(name);
+        if (!nName || /^合計$|^總計$|用途別科目|備註|^\d+\./.test(nName)) continue;
+        if (skipNames.has(nName) || (!REVERSE_DICT.FNMWFUSEE[nName] && !SUBJECT_ALIASES.FNMWFUSEE[nName] && REVERSE_DICT.MPALS[nName])) {
+          parent1 = '';
+          parent2 = '';
+          continue;
+        }
         const bVal = colBudget >= 0 ? parseNum(grid[r][colBudget]) : 0;
         const aVal = parseNum(grid[r][colActual]);
         if (aVal === null && (colBudget < 0 || bVal === null)) continue;
 
         const indent = countIndent(rawName);
-        if (NON_USEE_PARENTS.has(n)) {
-          lastL1 = '';
-          lastL2 = '';
-          continue;
-        }
         if (baseIndent === null) baseIndent = indent;
-        const rel = indent - baseIndent;
-        const targetLen = rel <= 0 ? 1 : rel === 1 ? 2 : 4;
+        const relIndent = indent - baseIndent;
+        const targetLen = relIndent <= 0 ? 1 : relIndent === 1 ? 2 : 4;
 
         let code = '';
-        if (n === '其他') {
-          if (targetLen === 1) code = '9';
-          else if (targetLen === 2 && lastL1 === '9') code = '91';
-          else if (lastL2) code = lookupSubjectCode('FNMWFUSEE', name, { parentCode: lastL2, targetLen: 4 });
-        }
-        if (!code) {
-          const parentCode = targetLen === 4 ? lastL2 : (targetLen === 2 ? lastL1 : '');
+        if (nName === '其他') {
+          if (relIndent <= 0) code = '9';
+          else if (relIndent === 1 && parent1 === '9') code = '91';
+          else if (parent2) code = lookupSubjectCode('FNMWFUSEE', name, { parentCode: parent2, targetLen: 4 });
+        } else {
+          const parentCode = targetLen === 4 ? parent2 : (targetLen === 2 ? parent1 : '');
           code = lookupSubjectCode('FNMWFUSEE', name, { parentCode, targetLen });
         }
-        if (!code && REVERSE_DICT.MPALS[n]) continue;
 
         if (code) {
-          if (code.length === 1) { lastL1 = code; lastL2 = ''; }
-          else if (code.length === 2) { lastL2 = code; }
+          if (code.length === 1) { parent1 = code; parent2 = ''; }
+          else if (code.length === 2) { parent2 = code; }
         }
 
-        rawEntries.push({
+        rawRows.push({
           name: (code && DICT.FNMWFUSEE[code]) ? DICT.FNMWFUSEE[code] : name,
           code,
-          b: bVal || 0,
-          a: aVal || 0
+          f1: bVal || 0,
+          f2: aVal || 0
         });
       }
 
-      // Aggregate by 科目編號 across cost centers (e.g. 試務成本 + 雜項費用)
       const aggMap = new Map();
       const unmappedRows = [];
-      rawEntries.forEach(item => {
-        if (!item.code) {
-          unmappedRows.push({ name: item.name, code: '', f1: item.b.toFixed(2), f2: item.a.toFixed(2) });
-          return;
+      rawRows.forEach(r => {
+        if (!r.code) {
+          unmappedRows.push({ name: r.name, code: '', f1: r.f1.toFixed(2), f2: r.f2.toFixed(2) });
+        } else if (aggMap.has(r.code)) {
+          const prev = aggMap.get(r.code);
+          prev.f1 += r.f1;
+          prev.f2 += r.f2;
+        } else {
+          aggMap.set(r.code, { name: r.name, code: r.code, f1: r.f1, f2: r.f2 });
         }
-        if (!aggMap.has(item.code)) {
-          aggMap.set(item.code, { name: item.name, code: item.code, b: 0, a: 0 });
-        }
-        const acc = aggMap.get(item.code);
-        acc.b += item.b;
-        acc.a += item.a;
       });
-      const rows = Array.from(aggMap.values()).map(x => ({
-        name: x.name, code: x.code, f1: x.b.toFixed(2), f2: x.a.toFixed(2)
-      }));
-      return rows.concat(unmappedRows);
+
+      return Array.from(aggMap.values()).map(r => ({
+        name: r.name, code: r.code, f1: r.f1.toFixed(2), f2: r.f2.toFixed(2)
+      })).concat(unmappedRows);
     }
 
     function parsePrintMASSETS(grid) {
@@ -1525,52 +1513,53 @@
       for (let r = 0; r < Math.min(12, grid.length); r++) {
         if (/計畫.*名稱|科目.*名稱/.test(normName(grid[r][0]))) { startRow = r + 1; break; }
       }
-      while (startRow < Math.min(12, grid.length)) {
-        if (normName(grid[startRow][0]) === '') startRow++;
-        else break;
+      while (startRow < grid.length && normName(grid[startRow][0]) === '') startRow++;
+
+      let cPrev = 1, cBudget = 2, cAdvance = 3, cAdj = 4, cAlloc = 6, cPaid = 7, cPayable = 8, cReason = 13, cMeasure = 14;
+      for (let r = 0; r < startRow; r++) {
+        grid[r].forEach((v, c) => {
+          const s = normName(v);
+          if (/以前年度保留/.test(s)) cPrev = c;
+          if (/本年度法定預算/.test(s)) cBudget = c;
+          if (/奉准先行/.test(s)) cAdvance = c;
+          if (/^調整數$/.test(s)) cAdj = c;
+          if (/累計預算分配/.test(s)) cAlloc = c;
+          if (/^實支數$/.test(s)) cPaid = c;
+          if (/應付未付/.test(s)) cPayable = c;
+          if (/差異或落後/.test(s)) cReason = c;
+          if (/改進措施/.test(s)) cMeasure = c;
+        });
       }
 
-      let curPlanType = '1'; // 1=一般建築及設備計畫, 0=專案計畫
-      let curPlanKind = '2'; // 2=一次性項目 (default for type 1)
+      let curPlanType = '1', curPlanKind = '2';
       for (let r = startRow; r < grid.length; r++) {
-        const rawName = String(grid[r][0] || '');
-        const name = rawName.trim();
-        const n = normName(name);
-        if (!n || /^總計$|^合計$|備註|^\d+\./.test(n)) continue;
-        if (/一般建築及設備計畫/.test(n)) { curPlanType = '1'; curPlanKind = '2'; continue; }
-        if (/專案計畫/.test(n)) { curPlanType = '0'; curPlanKind = '1'; continue; }
+        const name = String(grid[r][0] || '').trim();
+        const nName = normName(name);
+        if (!nName || /^總計$|^合計$|備註|^\d+\./.test(nName)) continue;
+        if (/一般建築及設備計畫/.test(nName)) { curPlanType = '1'; curPlanKind = '2'; continue; }
+        if (/專案計畫/.test(nName)) { curPlanType = '0'; curPlanKind = '1'; continue; }
 
-        const assetCode = ASSET_NAME_TO_CODE[n] || lookupSubjectCode('MBALANCE', name, { hintPrefix: '13', targetLen: 4 });
-        if (!assetCode && !VALID_ASSET_CODES.has(assetCode)) continue;
-
-        const prevRes = parseNum(grid[r][1]) || 0;
-        const statBud = parseNum(grid[r][2]) || 0;
-        const advAuth = parseNum(grid[r][3]) || 0;
-        const adjAmt  = parseNum(grid[r][4]) || 0;
-        const cumDist = parseNum(grid[r][6]) || 0;
-        const actual  = parseNum(grid[r][7]) || 0;
-        const payable = parseNum(grid[r][8]) || 0;
-        const reason  = String(grid[r][13] || '').trim();
-        const improve = String(grid[r][14] || '').trim();
+        const assetCode = SUBJECT_ALIASES.MASSETS[nName] || '';
+        const prev = parseNum(grid[r][cPrev]);
+        const budget = parseNum(grid[r][cBudget]);
+        const advance = parseNum(grid[r][cAdvance]);
+        const adj = parseNum(grid[r][cAdj]);
+        const alloc = parseNum(grid[r][cAlloc]);
+        const paid = parseNum(grid[r][cPaid]);
+        const payable = parseNum(grid[r][cPayable]);
+        if (prev === null && budget === null && adj === null && alloc === null && paid === null) continue;
 
         rows.push({
-          name,
-          code: assetCode,
-          planType: curPlanType,
-          planKind: curPlanKind,
-          planYear: '',
-          planNo: '',
-          subPlan: '',
-          nature: '0',
-          prevRes: prevRes.toFixed(2),
-          statBud: statBud.toFixed(2),
-          advAuth: advAuth.toFixed(2),
-          adjAmt: adjAmt.toFixed(2),
-          cumDist: cumDist.toFixed(2),
-          actual: actual.toFixed(2),
-          payable: payable.toFixed(2),
-          reason,
-          improve,
+          name, code: assetCode,
+          planType: curPlanType, planKind: curPlanKind,
+          planYear: curPlanType === '0' ? document.getElementById('cfgYear').value.trim().padStart(3, '0') : '',
+          planNo: '', subPlan: '', nature: '0',
+          prev: (prev || 0).toFixed(2), budget: (budget || 0).toFixed(2),
+          advance: (advance || 0).toFixed(2), adj: (adj || 0).toFixed(2),
+          alloc: (alloc || 0).toFixed(2), paid: (paid || 0).toFixed(2),
+          payable: (payable || 0).toFixed(2),
+          reason: String(grid[r][cReason] || '').trim(),
+          measure: String(grid[r][cMeasure] || '').trim(),
           note: ''
         });
       }
@@ -1583,8 +1572,7 @@
         const grid = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
         if (!grid || grid.length < 3) return;
 
-        // Case A: Already electronic template
-        if (SPECS[shName] && String(grid[0][0] || '').trim() === '區分碼') {
+        if (SPECS[shName] && String(grid[0][0]||'').trim() === '區分碼') {
           if (grid[1] && grid[1][3]) document.getElementById('cfgFund').value = String(grid[1][3]).trim();
           if (SPECS[shName].row2Mode === 'YM' && grid[1]) {
             if (grid[1][1]) document.getElementById('cfgYear').value = String(grid[1][1]).trim();
@@ -1592,37 +1580,27 @@
           }
           const rows = [];
           for (let r = 3; r < grid.length; r++) {
-            if (String(grid[r][0] || '').trim() === 'ROWEND') break;
+            if (String(grid[r][0]||'').trim() === 'ROWEND') break;
             if (shName === 'MPALS') {
-              const code = String(grid[r][0] || '').trim();
-              rows.push({ name: DICT.MPALS[code] || code, code, f1: grid[r][2] || '0.00', f2: grid[r][1] || '0.00', f3: grid[r][3] || '0.00' });
+              const code = String(grid[r][0]||'').trim();
+              rows.push({ name: DICT.MPALS[code] || code, code, f1: grid[r][2]||'0.00', f2: grid[r][1]||'0.00', f3: grid[r][3]||'0.00' });
             } else if (shName === 'MBALANCE') {
-              const code = String(grid[r][0] || '').trim();
-              rows.push({ name: DICT.MBALANCE[code] || code, code, f1: grid[r][1] || '0.00' });
+              const code = String(grid[r][0]||'').trim();
+              rows.push({ name: DICT.MBALANCE[code] || code, code, f1: grid[r][1]||'0.00' });
             } else if (shName === 'FNMWFUSEE') {
-              const code = String(grid[r][1] || '').trim();
-              rows.push({ name: DICT.FNMWFUSEE[code] || code, code, f1: grid[r][0] || '0.00', f2: grid[r][2] || '0.00' });
+              const code = String(grid[r][1]||'').trim();
+              rows.push({ name: DICT.FNMWFUSEE[code] || code, code, f1: grid[r][0]||'0.00', f2: grid[r][2]||'0.00' });
             } else if (shName === 'MASSETS') {
-              const code = String(grid[r][10] || '').trim();
+              const code = String(grid[r][10]||'').trim();
               rows.push({
-                name: DICT.MBALANCE[code] || code,
-                code,
-                adjAmt: grid[r][0] || '0.00',
-                advAuth: grid[r][1] || '0.00',
-                cumDist: grid[r][2] || '0.00',
-                statBud: grid[r][3] || '0.00',
-                planYear: String(grid[r][4] || '').trim(),
-                reason: String(grid[r][5] || '').trim(),
-                planType: String(grid[r][6] || '1').trim(),
-                planKind: String(grid[r][7] || '2').trim(),
-                planNo: String(grid[r][8] || '').trim(),
-                subPlan: String(grid[r][9] || '').trim(),
-                improve: String(grid[r][11] || '').trim(),
-                nature: String(grid[r][12] || '0').trim(),
-                note: String(grid[r][13] || '').trim(),
-                payable: grid[r][14] || '0.00',
-                actual: grid[r][15] || '0.00',
-                prevRes: grid[r][16] || '0.00'
+                name: DICT.MBALANCE[code] || code, code,
+                adj: grid[r][0]||'0.00', advance: grid[r][1]||'0.00', alloc: grid[r][2]||'0.00', budget: grid[r][3]||'0.00',
+                planYear: String(grid[r][4]||'').trim(), reason: String(grid[r][5]||'').trim(),
+                planType: String(grid[r][6]||'1').trim(), planKind: String(grid[r][7]||'2').trim(),
+                planNo: String(grid[r][8]||'').trim(), subPlan: String(grid[r][9]||'').trim(),
+                measure: String(grid[r][11]||'').trim(), nature: String(grid[r][12]||'0').trim(),
+                note: String(grid[r][13]||'').trim(), payable: grid[r][14]||'0.00',
+                paid: grid[r][15]||'0.00', prev: grid[r][16]||'0.00'
               });
             }
           }
@@ -1630,7 +1608,6 @@
           return;
         }
 
-        // Case B: Print report sheets
         const topText = grid.slice(0, 5).flat().join(' ');
         if (/收支餘絀/.test(shName) || /收支餘絀表/.test(topText)) {
           const rows = parsePrintMPALS(grid);
@@ -1638,12 +1615,12 @@
         } else if (/平衡表/.test(shName) || /平衡表/.test(topText)) {
           const rows = parsePrintMBALANCE(grid);
           if (rows.length > 0) convSections.MBALANCE = rows;
-        } else if (/購建固定資產/.test(shName) || /購建固定資產/.test(topText)) {
-          const rows = parsePrintMASSETS(grid);
-          if (rows.length > 0) convSections.MASSETS = rows;
         } else if (/用途別/.test(shName) || /用途別明細表/.test(topText)) {
           const rows = parsePrintUSEE(grid);
           if (rows.length > 0) convSections.FNMWFUSEE = rows;
+        } else if (/固定資產/.test(shName) || /購建固定資產/.test(topText)) {
+          const rows = parsePrintMASSETS(grid);
+          if (rows.length > 0) convSections.MASSETS = rows;
         }
       });
       renderConverterTables();
@@ -1661,54 +1638,96 @@
       return { gov, area, kind, div, y, m, ymd, fund };
     }
 
-    function buildSbaXlsWorkbook(secKey) {
-      const spec = SPECS[secKey];
-      const rows = (convSections[secKey] || []).filter(r => r.code);
-      const cfg = getCommonConfig();
-      const aoa = [
-        ['區分碼', cfg.div, '資料別', spec.dataType],
-        ['年度', cfg.y, '基金', cfg.fund, '月份', cfg.m],
-        spec.headers
-      ];
-      rows.forEach(r => {
-        if (secKey === 'MPALS') {
-          aoa.push([r.code, r.f2, r.f1, r.f3]);
-        } else if (secKey === 'MBALANCE') {
-          aoa.push([r.code, r.f1]);
-        } else if (secKey === 'FNMWFUSEE') {
-          aoa.push([r.f1, r.code, r.f2]);
-        } else if (secKey === 'MASSETS') {
-          aoa.push([
-            r.adjAmt, r.advAuth, r.cumDist, r.statBud, r.planYear, r.reason,
-            r.planType, r.planKind, r.planNo, r.subPlan, r.code, r.improve,
-            r.nature, r.note, r.payable, r.actual, r.prevRes
-          ]);
-        }
-      });
-      aoa.push(['ROWEND']);
-
-      const ws = {};
-      let maxC = 0;
-      aoa.forEach((row, r) => {
-        row.forEach((val, c) => {
-          if (c > maxC) maxC = c;
-          const str = String(val ?? '');
-          if (str !== '') {
-            ws[XLSX.utils.encode_cell({ r, c })] = { v: str, t: 's' };
+    function buildSectionXmlRows(secKey, rows, mode) {
+      const lines = [];
+      lines.push(`  <${secKey}>`);
+      if (secKey === 'MPALS') {
+        rows.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
+          if (mode === 'sba') {
+            lines.push(`      <本月份預算數>${escXml(r.f2)}</本月份預算數>`);
+            lines.push(`      <本年度法定預算數>${escXml(r.f1)}</本年度法定預算數>`);
+            lines.push(`      <本月份實際數>${escXml(r.f3)}</本月份實際數>`);
+          } else {
+            lines.push(`      <本年度法定預算數>${escXml(r.f1)}</本年度法定預算數>`);
+            lines.push(`      <本月份預算數>${escXml(r.f2)}</本月份預算數>`);
+            lines.push(`      <本月份實際數>${escXml(r.f3)}</本月份實際數>`);
           }
+          lines.push('    </ROW>');
         });
-      });
-      ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: maxC } });
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, spec.sheet);
-      return wb;
+      } else if (secKey === 'MBALANCE') {
+        rows.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
+          lines.push(`      <金額>${escXml(r.f1)}</金額>`);
+          lines.push('    </ROW>');
+        });
+      } else if (secKey === 'FNMWFUSEE') {
+        rows.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          if (mode === 'sba') {
+            lines.push(`      <法定預算數>${escXml(r.f1)}</法定預算數>`);
+            lines.push(`      <科目編號>${escXml(r.code)}</科目編號>`);
+            lines.push(`      <本月份執行數>${escXml(r.f2)}</本月份執行數>`);
+          } else {
+            lines.push(`      <科目編號>${escXml(r.code)}</科目編號>`);
+            lines.push(`      <法定預算數>${escXml(r.f1)}</法定預算數>`);
+            lines.push(`      <本月份執行數>${escXml(r.f2)}</本月份執行數>`);
+          }
+          lines.push('    </ROW>');
+        });
+      } else if (secKey === 'MASSETS') {
+        const tag = (k, v) => v ? `      <${k}>${escXml(v)}</${k}>` : `      <${k}/>`;
+        rows.filter(r => r.code).forEach(r => {
+          lines.push('    <ROW>');
+          if (mode === 'sba') {
+            lines.push(`      <調整數>${escXml(r.adj)}</調整數>`);
+            lines.push(`      <奉准先行辦理數>${escXml(r.advance)}</奉准先行辦理數>`);
+            lines.push(`      <累計預算分配數>${escXml(r.alloc)}</累計預算分配數>`);
+            lines.push(`      <本年度法定預算數>${escXml(r.budget)}</本年度法定預算數>`);
+            lines.push(tag('計畫年度', r.planYear));
+            lines.push(tag('差異或落後原因', r.reason));
+            lines.push(`      <計畫類型>${escXml(r.planType)}</計畫類型>`);
+            lines.push(tag('計畫種類', r.planKind));
+            lines.push(tag('計畫編號', r.planNo));
+            lines.push(tag('分支計畫', r.subPlan));
+            lines.push(`      <資產科目>${escXml(r.code)}</資產科目>`);
+            lines.push(tag('改進措施', r.measure));
+            lines.push(`      <科目性質>${escXml(r.nature)}</科目性質>`);
+            lines.push(tag('備註', r.note));
+            lines.push(`      <應付未付數>${escXml(r.payable)}</應付未付數>`);
+            lines.push(`      <實支數>${escXml(r.paid)}</實支數>`);
+            lines.push(`      <以前年度保留數>${escXml(r.prev)}</以前年度保留數>`);
+          } else {
+            lines.push(`      <計畫類型>${escXml(r.planType)}</計畫類型>`);
+            lines.push(tag('計畫種類', r.planKind));
+            lines.push(tag('計畫年度', r.planYear));
+            lines.push(tag('計畫編號', r.planNo));
+            lines.push(tag('分支計畫', r.subPlan));
+            lines.push(`      <資產科目>${escXml(r.code)}</資產科目>`);
+            lines.push(`      <科目性質>${escXml(r.nature)}</科目性質>`);
+            lines.push(`      <以前年度保留數>${escXml(r.prev)}</以前年度保留數>`);
+            lines.push(`      <本年度法定預算數>${escXml(r.budget)}</本年度法定預算數>`);
+            lines.push(`      <奉准先行辦理數>${escXml(r.advance)}</奉准先行辦理數>`);
+            lines.push(`      <調整數>${escXml(r.adj)}</調整數>`);
+            lines.push(`      <累計預算分配數>${escXml(r.alloc)}</累計預算分配數>`);
+            lines.push(`      <實支數>${escXml(r.paid)}</實支數>`);
+            lines.push(`      <應付未付數>${escXml(r.payable)}</應付未付數>`);
+            lines.push(tag('差異或落後原因', r.reason));
+            lines.push(tag('改進措施', r.measure));
+            lines.push(tag('備註', r.note));
+          }
+          lines.push('    </ROW>');
+        });
+      }
+      lines.push(`  </${secKey}>`);
+      return lines;
     }
 
     function buildSbaSingleXml(secKey) {
-      const spec = SPECS[secKey];
-      const rows = (convSections[secKey] || []).filter(r => r.code);
       const cfg = getCommonConfig();
-      const xmlTag = (name, val) => val === '' ? `      <${name}/>` : `      <${name}>${escXml(val)}</${name}>`;
+      const spec = SPECS[secKey];
       const lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '',
@@ -1722,45 +1741,9 @@
         `    <月份>${escXml(cfg.m)}</月份>`,
         `    <基金>${escXml(cfg.fund)}</基金>`,
         '  </COMMON>',
-        `  <${secKey}>`
+        ...buildSectionXmlRows(secKey, convSections[secKey] || [], 'sba'),
+        '</NBA_ROOT>'
       ];
-      rows.forEach(r => {
-        lines.push('    <ROW>');
-        if (secKey === 'MPALS') {
-          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
-          lines.push(`      <本月份預算數>${escXml(r.f2)}</本月份預算數>`);
-          lines.push(`      <本年度法定預算數>${escXml(r.f1)}</本年度法定預算數>`);
-          lines.push(`      <本月份實際數>${escXml(r.f3)}</本月份實際數>`);
-        } else if (secKey === 'MBALANCE') {
-          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
-          lines.push(`      <金額>${escXml(r.f1)}</金額>`);
-        } else if (secKey === 'FNMWFUSEE') {
-          lines.push(`      <法定預算數>${escXml(r.f1)}</法定預算數>`);
-          lines.push(`      <科目編號>${escXml(r.code)}</科目編號>`);
-          lines.push(`      <本月份執行數>${escXml(r.f2)}</本月份執行數>`);
-        } else if (secKey === 'MASSETS') {
-          lines.push(xmlTag('調整數', r.adjAmt));
-          lines.push(xmlTag('奉准先行辦理數', r.advAuth));
-          lines.push(xmlTag('累計預算分配數', r.cumDist));
-          lines.push(xmlTag('本年度法定預算數', r.statBud));
-          lines.push(xmlTag('計畫年度', r.planYear));
-          lines.push(xmlTag('差異或落後原因', r.reason));
-          lines.push(xmlTag('計畫類型', r.planType));
-          lines.push(xmlTag('計畫種類', r.planKind));
-          lines.push(xmlTag('計畫編號', r.planNo));
-          lines.push(xmlTag('分支計畫', r.subPlan));
-          lines.push(xmlTag('資產科目', r.code));
-          lines.push(xmlTag('改進措施', r.improve));
-          lines.push(xmlTag('科目性質', r.nature));
-          lines.push(xmlTag('備註', r.note));
-          lines.push(xmlTag('應付未付數', r.payable));
-          lines.push(xmlTag('實支數', r.actual));
-          lines.push(xmlTag('以前年度保留數', r.prevRes));
-        }
-        lines.push('    </ROW>');
-      });
-      lines.push(`  </${secKey}>`);
-      lines.push('</NBA_ROOT>');
       return lines.join('\n');
     }
 
@@ -1778,66 +1761,51 @@
         `    <基金>${escXml(cfg.fund)}</基金>`,
         '  </COMMON>'
       ];
-      if (convSections.MPALS) {
-        lines.push('  <MPALS>');
-        convSections.MPALS.filter(r => r.code).forEach(r => {
-          lines.push('    <ROW>');
-          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
-          lines.push(`      <本年度法定預算數>${escXml(r.f1)}</本年度法定預算數>`);
-          lines.push(`      <本月份預算數>${escXml(r.f2)}</本月份預算數>`);
-          lines.push(`      <本月份實際數>${escXml(r.f3)}</本月份實際數>`);
-          lines.push('    </ROW>');
-        });
-        lines.push('  </MPALS>');
-      }
-      if (convSections.MBALANCE) {
-        lines.push('  <MBALANCE>');
-        convSections.MBALANCE.filter(r => r.code).forEach(r => {
-          lines.push('    <ROW>');
-          lines.push(`      <會計科目>${escXml(r.code)}</會計科目>`);
-          lines.push(`      <金額>${escXml(r.f1)}</金額>`);
-          lines.push('    </ROW>');
-        });
-        lines.push('  </MBALANCE>');
-      }
-      if (convSections.MASSETS) {
-        lines.push('  <MASSETS>');
-        convSections.MASSETS.filter(r => r.code).forEach(r => {
-          lines.push('    <ROW>');
-          lines.push(`      <計畫類型>${escXml(r.planType)}</計畫類型>`);
-          lines.push(`      <計畫種類>${escXml(r.planKind)}</計畫種類>`);
-          lines.push(`      <計畫年度>${escXml(r.planYear)}</計畫年度>`);
-          lines.push(`      <計畫編號>${escXml(r.planNo)}</計畫編號>`);
-          lines.push(`      <分支計畫>${escXml(r.subPlan)}</分支計畫>`);
-          lines.push(`      <資產科目>${escXml(r.code)}</資產科目>`);
-          lines.push(`      <科目性質>${escXml(r.nature)}</科目性質>`);
-          lines.push(`      <以前年度保留數>${escXml(r.prevRes)}</以前年度保留數>`);
-          lines.push(`      <本年度法定預算數>${escXml(r.statBud)}</本年度法定預算數>`);
-          lines.push(`      <奉准先行辦理數>${escXml(r.advAuth)}</奉准先行辦理數>`);
-          lines.push(`      <調整數>${escXml(r.adjAmt)}</調整數>`);
-          lines.push(`      <累計預算分配數>${escXml(r.cumDist)}</累計預算分配數>`);
-          lines.push(`      <實支數>${escXml(r.actual)}</實支數>`);
-          lines.push(`      <應付未付數>${escXml(r.payable)}</應付未付數>`);
-          lines.push(`      <差異或落後原因>${escXml(r.reason)}</差異或落後原因>`);
-          lines.push(`      <改進措施>${escXml(r.improve)}</改進措施>`);
-          lines.push(`      <備註>${escXml(r.note)}</備註>`);
-          lines.push('    </ROW>');
-        });
-        lines.push('  </MASSETS>');
-      }
-      if (convSections.FNMWFUSEE) {
-        lines.push('  <FNMWFUSEE>');
-        convSections.FNMWFUSEE.filter(r => r.code).forEach(r => {
-          lines.push('    <ROW>');
-          lines.push(`      <科目編號>${escXml(r.code)}</科目編號>`);
-          lines.push(`      <法定預算數>${escXml(r.f1)}</法定預算數>`);
-          lines.push(`      <本月份執行數>${escXml(r.f2)}</本月份執行數>`);
-          lines.push('    </ROW>');
-        });
-        lines.push('  </FNMWFUSEE>');
-      }
+      ['MPALS', 'MBALANCE', 'MASSETS', 'FNMWFUSEE'].forEach(k => {
+        if (convSections[k] && convSections[k].length > 0) {
+          lines.push(...buildSectionXmlRows(k, convSections[k], 'api'));
+        }
+      });
       lines.push('</NBA_ROOT>');
       return lines.join('\n');
+    }
+
+    function buildSbaXlsWorkbook(secKey) {
+      const cfg = getCommonConfig();
+      const spec = SPECS[secKey];
+      const rows = (convSections[secKey] || []).filter(r => r.code);
+      const aoa = [
+        ['區分碼', cfg.div, '資料別', spec.dataType],
+        ['年度', cfg.y, '基金', cfg.fund, '月份', cfg.m],
+        [...spec.headers]
+      ];
+      rows.forEach(r => {
+        if (secKey === 'MPALS') aoa.push([r.code, r.f2, r.f1, r.f3]);
+        else if (secKey === 'MBALANCE') aoa.push([r.code, r.f1]);
+        else if (secKey === 'FNMWFUSEE') aoa.push([r.f1, r.code, r.f2]);
+        else if (secKey === 'MASSETS') aoa.push([
+          r.adj, r.advance, r.alloc, r.budget, r.planYear, r.reason,
+          r.planType, r.planKind, r.planNo, r.subPlan, r.code, r.measure,
+          r.nature, r.note, r.payable, r.paid, r.prev
+        ]);
+      });
+      aoa.push(['ROWEND']);
+
+      const ws = {};
+      let maxC = 0;
+      aoa.forEach((row, rIdx) => {
+        if (row.length > maxC) maxC = row.length;
+        row.forEach((val, cIdx) => {
+          const str = String(val ?? '');
+          if (str !== '') {
+            ws[XLSX.utils.encode_cell({ r: rIdx, c: cIdx })] = { t: 's', v: str };
+          }
+        });
+      });
+      ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: Math.max(maxC - 1, 5) } });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, spec.sheet);
+      return wb;
     }
 
     function downloadSbaXls(secKey) {
@@ -1851,9 +1819,14 @@
       const keys = Object.keys(convSections);
       const card = document.getElementById('convQueueCard');
       const container = document.getElementById('convTablesContainer');
-      document.getElementById('btnDownloadXls').disabled = keys.length === 0;
-      if (keys.length === 0) { card.style.display = 'none'; return; }
+      const btnXls = document.getElementById('btnDownloadXls');
+      if (keys.length === 0) {
+        card.style.display = 'none';
+        if (btnXls) btnXls.disabled = true;
+        return;
+      }
       card.style.display = 'block';
+      if (btnXls) btnXls.disabled = false;
 
       let totalRows = 0, unmapped = 0;
       let html = '';
@@ -1861,55 +1834,71 @@
         const rows = convSections[k];
         totalRows += rows.length;
         unmapped += rows.filter(r => !r.code).length;
-        const cols = k === 'MPALS'
-          ? ['本年度法定預算數', '本月份預算數', '本月份實際數']
-          : k === 'MBALANCE' ? ['金額']
-          : k === 'MASSETS' ? ['計畫類型/種類', '以前年度保留數', '本年度法定預算數', '調整數', '累計預算分配數', '實支數', '應付未付數']
-          : ['法定預算數', '本月份執行數'];
-        html += `<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px;flex-wrap:wrap;gap:8px">
+        html += `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:14px 0 8px">
           <h3 style="margin:0;font-size:14px">${k}（${SPECS[k].dataType}・共 ${rows.length} 筆）</h3>
           <div style="display:flex;gap:6px">
-            <button class="btn btn-sm btn-dl-xls-one" data-sec="${k}">下載 SBA .xls</button>
-            <button class="btn btn-sm btn-dl-xml-one" data-sec="${k}">下載 SBA .xml</button>
+            <button class="btn btn-sm btn-dl-sba-xls" data-sec="${k}">下載 SBA .xls</button>
+            <button class="btn btn-sm btn-dl-sba-xml" data-sec="${k}">下載 SBA 單表 .xml</button>
           </div>
         </div>`;
-        html += `<div class="table-wrap" style="max-height:280px"><table><thead><tr><th style="width:130px">對應代碼 (可修改)</th><th>來源中文科目</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>`;
-        rows.forEach((r, idx) => {
-          const vals = k === 'MPALS' ? [r.f1, r.f2, r.f3]
-            : k === 'MBALANCE' ? [r.f1]
-            : k === 'MASSETS' ? [`類型${r.planType}/種類${r.planKind}`, r.prevRes, r.statBud, r.adjAmt, r.cumDist, r.actual, r.payable]
-            : [r.f1, r.f2];
-          html += `<tr>
-            <td><input class="code-input ${r.code ? '' : 'unmapped'}" data-sec="${k}" data-idx="${idx}" value="${escHtml(r.code)}" placeholder="請輸入代碼" /></td>
-            <td>${escHtml(r.name)}</td>
-            ${vals.map(v => `<td style="text-align:right;font-family:monospace">${escHtml(v)}</td>`).join('')}
-          </tr>`;
-        });
-        html += `</tbody></table></div>`;
+
+        if (k === 'MASSETS') {
+          html += `<div class="table-wrap" style="max-height:280px"><table><thead><tr>
+            <th style="width:100px">資產科目</th><th>來源名稱</th><th style="width:72px">計畫類型</th><th style="width:72px">計畫種類</th>
+            <th>以前年度保留數</th><th>法定預算數</th><th>調整數</th><th>累計分配數</th><th>實支數</th><th>應付未付數</th>
+          </tr></thead><tbody>`;
+          rows.forEach((r, idx) => {
+            html += `<tr>
+              <td><input class="code-input ${r.code?'':'unmapped'}" style="width:86px" data-sec="MASSETS" data-idx="${idx}" data-field="code" value="${escHtml(r.code)}" placeholder="如 1304" /></td>
+              <td>${escHtml(r.name)}</td>
+              <td><input class="code-input" style="width:52px" data-sec="MASSETS" data-idx="${idx}" data-field="planType" value="${escHtml(r.planType)}" /></td>
+              <td><input class="code-input" style="width:52px" data-sec="MASSETS" data-idx="${idx}" data-field="planKind" value="${escHtml(r.planKind)}" /></td>
+              ${[r.prev, r.budget, r.adj, r.alloc, r.paid, r.payable].map(v => `<td style="text-align:right;font-family:monospace">${escHtml(v)}</td>`).join('')}
+            </tr>`;
+          });
+          html += `</tbody></table></div>`;
+        } else {
+          const cols = k === 'MPALS'
+            ? ['本年度法定預算數','本月份預算數','本月份實際數']
+            : k === 'MBALANCE' ? ['金額'] : ['法定預算數','本月份執行數'];
+          html += `<div class="table-wrap" style="max-height:280px"><table><thead><tr><th style="width:130px">對應代碼 (可修改)</th><th>來源中文科目</th>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+          rows.forEach((r, idx) => {
+            const vals = k === 'MPALS' ? [r.f1, r.f2, r.f3] : k === 'MBALANCE' ? [r.f1] : [r.f1, r.f2];
+            html += `<tr>
+              <td><input class="code-input ${r.code?'':'unmapped'}" data-sec="${k}" data-idx="${idx}" data-field="code" value="${escHtml(r.code)}" placeholder="請輸入代碼" /></td>
+              <td>${escHtml(r.name)}</td>
+              ${vals.map(v => `<td style="text-align:right;font-family:monospace">${escHtml(v)}</td>`).join('')}
+            </tr>`;
+          });
+          html += `</tbody></table></div>`;
+        }
       });
       document.getElementById('convStats').textContent = `共 ${keys.length} 張報表 / ${totalRows} 筆資料（未配對：${unmapped} 筆）`;
       container.innerHTML = html;
 
       container.querySelectorAll('.code-input').forEach(inp => {
         inp.onchange = () => {
-          const sec = inp.dataset.sec, idx = Number(inp.dataset.idx);
+          const sec = inp.dataset.sec, idx = Number(inp.dataset.idx), field = inp.dataset.field || 'code';
           const val = inp.value.trim();
-          convSections[sec][idx].code = val;
-          inp.classList.toggle('unmapped', !val);
-          if (val) {
-            customMap[sec + ':' + normName(convSections[sec][idx].name)] = val;
-            saveCustomMap();
+          convSections[sec][idx][field] = val;
+          if (field === 'code') {
+            inp.classList.toggle('unmapped', !val);
+            if (val) {
+              customMap[sec + ':' + normName(convSections[sec][idx].name)] = val;
+              saveCustomMap();
+            }
           }
         };
       });
-      container.querySelectorAll('.btn-dl-xls-one').forEach(btn => {
+      container.querySelectorAll('.btn-dl-sba-xls').forEach(btn => {
         btn.onclick = () => downloadSbaXls(btn.dataset.sec);
       });
-      container.querySelectorAll('.btn-dl-xml-one').forEach(btn => {
+      container.querySelectorAll('.btn-dl-sba-xml').forEach(btn => {
         btn.onclick = () => {
           const sec = btn.dataset.sec;
           const cfg = getCommonConfig();
-          downloadBlob(buildSbaSingleXml(sec), 'application/xml;charset=utf-8', `${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[sec].dataType}.xml`);
+          const xml = buildSbaSingleXml(sec);
+          downloadBlob(xml, 'application/xml;charset=utf-8', `${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[sec].dataType}.xml`);
         };
       });
     }
@@ -1917,18 +1906,13 @@
     document.getElementById('btnGenXml').onclick = () => {
       const keys = Object.keys(convSections);
       if (keys.length === 0) return alert('請先上傳欲轉換的報表檔案');
-      const mode = document.getElementById('cfgXmlMode').value;
-      const cfg = getCommonConfig();
+      const mode = document.getElementById('cfgXmlMode')?.value || 'sba';
+      lastGeneratedXmlMap = {};
       if (mode === 'sba') {
-        lastGeneratedXmlFiles = keys.map(k => ({
-          name: `${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[k].dataType}.xml`,
-          content: buildSbaSingleXml(k)
-        }));
-        lastGeneratedXml = lastGeneratedXmlFiles.map(f => `<!-- ===== ${f.name} ===== -->\n${f.content}`).join('\n\n');
+        keys.forEach(k => { lastGeneratedXmlMap[k] = buildSbaSingleXml(k); });
+        lastGeneratedXml = keys.map(k => `<!-- ===== ${k} (${SPECS[k].dataType}) ===== -->\n${lastGeneratedXmlMap[k]}`).join('\n\n');
       } else {
-        const xml = buildApiBatchXml();
-        lastGeneratedXml = xml;
-        lastGeneratedXmlFiles = [{ name: `${cfg.fund}_${cfg.y}${cfg.m}_NBA_ROOT.xml`, content: xml }];
+        lastGeneratedXml = buildApiBatchXml();
       }
       document.getElementById('convXmlCard').style.display = 'block';
       document.getElementById('convXmlPreview').textContent = lastGeneratedXml;
@@ -1937,30 +1921,40 @@
     };
 
     document.getElementById('btnDownloadXml').onclick = () => {
-      if (lastGeneratedXmlFiles.length === 0) return;
-      lastGeneratedXmlFiles.forEach((f, idx) => {
-        setTimeout(() => downloadBlob(f.content, 'application/xml;charset=utf-8', f.name), idx * 150);
-      });
+      if (!lastGeneratedXml) return;
+      const cfg = getCommonConfig();
+      const mode = document.getElementById('cfgXmlMode')?.value || 'sba';
+      if (mode === 'sba') {
+        Object.entries(lastGeneratedXmlMap).forEach(([sec, xml]) => {
+          downloadBlob(xml, 'application/xml;charset=utf-8', `${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[sec].dataType}.xml`);
+        });
+      } else {
+        downloadBlob(lastGeneratedXml, 'application/xml;charset=utf-8', `${cfg.fund}_${cfg.y}${cfg.m}_NBA_ROOT_API.xml`);
+      }
     };
 
     document.getElementById('btnDownloadXls').onclick = () => {
       const keys = Object.keys(convSections);
-      if (keys.length === 0) return;
-      keys.forEach((k, idx) => setTimeout(() => downloadSbaXls(k), idx * 180));
+      if (keys.length === 0) return alert('請先上傳欲轉換的報表檔案');
+      keys.forEach(k => downloadSbaXls(k));
     };
 
     document.getElementById('btnSendXmlToVal').onclick = () => {
       const keys = Object.keys(convSections);
-      if (lastGeneratedXmlFiles.length === 0 && keys.length === 0) return;
+      if (keys.length === 0) return;
       const cfg = getCommonConfig();
-      lastGeneratedXmlFiles.forEach(f => {
-        valResults.push(validateXmlFile(f.name, f.content));
-      });
-      keys.forEach(k => {
-        const wb = buildSbaXlsWorkbook(k);
-        const bytes = XLSX.write(wb, { bookType: 'biff8', type: 'array' });
-        const rtWb = XLSX.read(bytes, { type: 'array', raw: false });
-        valResults.push(validateExcelFile(`${cfg.fund}_${cfg.y}${cfg.m}_${SPECS[k].dataType}.xls`, rtWb));
+      const mode = document.getElementById('cfgXmlMode')?.value || 'sba';
+      if (mode === 'sba') {
+        keys.forEach(sec => {
+          const xml = lastGeneratedXmlMap[sec] || buildSbaSingleXml(sec);
+          valResults.push(validateXmlFile(`轉換產出_${cfg.y}${cfg.m}_${SPECS[sec].dataType}.xml`, xml));
+        });
+      } else if (lastGeneratedXml) {
+        valResults.push(validateXmlFile(`轉換產出_${cfg.y}${cfg.m}_API_NBA_ROOT.xml`, lastGeneratedXml));
+      }
+      keys.forEach(sec => {
+        const wb = buildSbaXlsWorkbook(sec);
+        valResults.push(validateExcelFile(`轉換產出_${cfg.y}${cfg.m}_${SPECS[sec].dataType}.xls`, wb, sec));
       });
       activeValIdx = valResults.length - 1;
       document.querySelector('.tab-btn[data-tab="validator"]').click();
@@ -1990,7 +1984,7 @@
     document.getElementById('btnClearConv').onclick = () => {
       convSections = {};
       lastGeneratedXml = '';
-      lastGeneratedXmlFiles = [];
+      lastGeneratedXmlMap = {};
       document.getElementById('convQueueCard').style.display = 'none';
       document.getElementById('convXmlCard').style.display = 'none';
       document.getElementById('btnDownloadXml').disabled = true;
@@ -2031,7 +2025,7 @@
     }
     document.getElementById('dictTableBody').addEventListener('click', e => {
       const btn = e.target.closest('.btn-copy-code');
-      if (btn) navigator.clipboard.writeText(btn.dataset.code);
+      if (btn && btn.dataset.code) navigator.clipboard.writeText(btn.dataset.code);
     });
     document.getElementById('dictType').onchange = renderDict;
     document.getElementById('dictSearch').oninput = renderDict;
